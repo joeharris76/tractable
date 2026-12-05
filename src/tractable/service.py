@@ -24,6 +24,7 @@ from typing import Any, Callable
 
 from . import git_backend
 from . import store as S
+from .batch_evidence import changed_paths, final_changed_files
 from .errors import (
     E_BATCH_HEAD,
     E_CONFLICT,
@@ -810,17 +811,6 @@ class TrackerService:
         return str(path)
 
     @staticmethod
-    def _changed_paths(path: str, base: str, head: str) -> list[str]:
-        try:
-            output = subprocess.run(
-                ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}"], cwd=path,
-                check=True, capture_output=True, timeout=30,
-            ).stdout
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            raise TodoError(f"cannot inspect prepared member range: {exc}", code=E_STATE) from exc
-        return sorted({os.fsdecode(value) for value in output.split(b"\0") if value})
-
-    @staticmethod
     def _is_ancestor(path: str, ancestor: str, descendant: str) -> bool:
         try:
             subprocess.run(
@@ -910,8 +900,10 @@ class TrackerService:
                     f"final tree does not contain {label}", code=E_FINAL_EVIDENCE,
                     recovery=["merge every recorded head into the integration worktree and rerun the final suite"],
                 )
-        actual = set(self._changed_paths(clean, batch["start_head"], checked["tree_revision"]))
-        expected = actual - S.excluded_paths(snap, batch_id)
+        expected = final_changed_files(
+            clean, batch["start_head"], checked["tree_revision"],
+            batch["integration_log"], S._v2_receipts(snap, batch_id, batch).values(),
+        )
         if expected != set(checked["changed_files"]):
             raise TodoError("final evidence changed_files drifted from the registered integration tree", code=E_FINAL_EVIDENCE)
         return checked
@@ -989,7 +981,7 @@ class TrackerService:
                 "new integration head does not descend from the expected head", code=E_BATCH_HEAD,
                 recovery=["commit the advance on top of the registered integration head"],
             )
-        if self._changed_paths(worktree, expected_head, head) != sorted(set(changed_files)):
+        if changed_paths(worktree, expected_head, head) != set(changed_files):
             raise TodoError(
                 "changed_files differ from the advance's actual diff", code=E_STATE,
                 recovery=["pass changed_files equal to the git diff between expected_head and head"],
@@ -1022,7 +1014,7 @@ class TrackerService:
                 recovery=["merge a commit that is already on the registered develop_ref"],
             )
         base = self._git_out(worktree, "merge-base", expected_head, merged_parent)
-        side = set(self._changed_paths(worktree, base, merged_parent))
+        side = changed_paths(worktree, base, merged_parent)
         if not set(changed_files) <= side:
             raise TodoError(
                 "merge introduces non-develop content", code=E_BATCH_HEAD,
@@ -1617,19 +1609,19 @@ class TrackerService:
                     "accepted member head is not based on its registered source base", code=E_STATE,
                     recovery=["prepare from the member branch based on source_base"],
                 )
-            changed_files = self._changed_paths(current_worktree, source_base, accepted_head)
+            member_paths = changed_paths(current_worktree, source_base, accepted_head)
             member_scope = batch_record["scope"][member_id] if isinstance(batch_record, dict) else []
-            if any(not any(fnmatch.fnmatch(path, pattern) for pattern in member_scope) for path in changed_files):
+            if any(not any(fnmatch.fnmatch(path, pattern) for pattern in member_scope) for path in member_paths):
                 raise TodoError(
                     "prepared member range changes a path outside its frozen scope", code=E_STATE,
                     recovery=["move out-of-scope changes out of the member range"],
                 )
             if isinstance(batch_record, dict) and S.batch_schema_of(batch_record) == S.BATCH_SCHEMA:
-                unrecorded = set(self._changed_paths(integration_worktree, registered_head, integration_head))
-                if not unrecorded <= set(changed_files):
+                unrecorded = changed_paths(integration_worktree, registered_head, integration_head) - member_paths
+                if unrecorded:
                     raise TodoError(
                         "commits between the registered integration head and the prepared head touch paths "
-                        f"outside this member: {sorted(unrecorded - set(changed_files))[:5]}",
+                        f"outside this member: {sorted(unrecorded)[:5]}",
                         code=E_BATCH_HEAD,
                         recovery=["record leader commits with advance_batch_head before landing the member"],
                     )
@@ -1651,7 +1643,7 @@ class TrackerService:
                 accepted_head=accepted_head,
                 integration_head=integration_head,
                 scope_hash=scope_hash,
-                changed_files=changed_files,
+                changed_files=sorted(member_paths),
                 verification=verification,
                 implementation_dependencies=implementation_dependencies or [],
                 op_id=op_id,

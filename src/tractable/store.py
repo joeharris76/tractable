@@ -963,27 +963,6 @@ def acceptance_required(snapshot: Snapshot, batch_id: str) -> dict[str, list[dic
     return required
 
 
-def excluded_paths(snapshot: Snapshot, batch_id: str) -> set[str]:
-    """Develop-merge paths exempt from final scope accounting.
-
-    A path that a member receipt or a fix entry also touched stays subject to
-    scope, so a develop merge never hides a member or fix change.
-    """
-    batch = snapshot.index["batches"][batch_id]
-    if batch_schema_of(batch) != BATCH_SCHEMA:
-        return set()
-    develop: set[str] = set()
-    owned: set[str] = set()
-    for entry in batch["integration_log"]:
-        if entry["kind"] == "develop-merge":
-            develop.update(entry["changed_files"])
-        elif entry["kind"] == "fix":
-            owned.update(entry["changed_files"])
-    for receipt in _v2_receipts(snapshot, batch_id, batch).values():
-        owned.update(receipt.get("changed_files", []))
-    return develop - owned
-
-
 def _validate_current_acceptance(
     snapshot: Snapshot, item_id: str, batch_id: str, batch: dict[str, Any], evidence: dict[str, Any],
 ) -> None:

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from tractable import git_backend, store
+from tractable.batch_evidence import changed_paths
 from tractable.errors import TodoError
 from tractable.service import TrackerService
 
@@ -685,7 +686,7 @@ def test_real_git_scope_and_repository_identity_checks(tmp_path: Path) -> None:
     ) == str(source.resolve())
     with pytest.raises(TodoError):
         TrackerService._validate_source_checkout(str(source), head, expected_repository="https://example.invalid/other.git")
-    assert TrackerService._changed_paths(str(source), base, head) == ["a/ok.txt"]
+    assert changed_paths(source, base, head) == {"a/ok.txt"}
 
 
 def test_literal_git_paths_are_listed_verbatim(tmp_path: Path) -> None:
@@ -695,7 +696,7 @@ def test_literal_git_paths_are_listed_verbatim(tmp_path: Path) -> None:
     subprocess.run(["git", "--literal-pathspecs", "-C", str(source), "add", "--", magic_name], check=True)
     subprocess.run(["git", "-C", str(source), "commit", "--quiet", "-m", "accepted"], check=True)
     accepted = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
-    assert magic_name in TrackerService._changed_paths(str(source), base, accepted)
+    assert magic_name in changed_paths(source, base, accepted)
 
 
 def test_dependent_prepare_rejects_caller_selected_empty_range() -> None:
