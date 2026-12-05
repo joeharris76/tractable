@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from tractable import git_backend, store
+from tractable.batch_evidence import changed_paths, final_changed_files
 from tractable.errors import TodoError
 from tractable.service import TrackerService
 
@@ -517,7 +518,7 @@ def test_fix_overlap_recorded_for_member_dispatched_before_the_fix() -> None:
     assert synced["prepared"]["overlaps"] == []
 
 
-def test_develop_merge_excluded_from_union() -> None:
+def test_develop_merge_does_not_require_current_acceptance() -> None:
     snap = _pure(["a"], develop_ref="refs/remotes/origin/develop")
     _prep(snap, "a", files=["a/f"])
     out = store.op_advance_batch_head(
@@ -525,26 +526,10 @@ def test_develop_merge_excluded_from_union() -> None:
         changed_files=["docs/x", "a/f"], merged_parent=h("develop-tip"),
     )
     assert out["requires_acceptance"] == []
-    assert store.excluded_paths(snap, BATCH) == {"docs/x"}
     _bind(snap)
     evidence = _final(snap, ["a"])
     evidence["changed_files"] = ["a/f"]
     _finish(snap, "a", evidence)
-    other = _pure(["a"], develop_ref="refs/remotes/origin/develop")
-    _prep(other, "a", files=["a/f"])
-    store.op_advance_batch_head(
-        other, BATCH, "leader", GEN, expected_head=_head(other), head=h("fix"), reason="fix",
-        changed_files=["a/f"],
-    )
-    assert store.excluded_paths(other, BATCH) == set()
-    bad = _pure(["a"])
-    _prep(bad, "a", files=["a/f"])
-    _bind(bad)
-    evidence = _final(bad, ["a"])
-    evidence["changed_files"] = ["docs/x"]
-    with pytest.raises(TodoError) as exc:
-        _finish(bad, "a", evidence)
-    assert exc.value.code == "E_FINAL_EVIDENCE"
 
 
 # ----------------------------------------------------- re-prepare and closeout
@@ -1082,14 +1067,15 @@ class Flow:
         head = self.rev()
         wt = worktree or str(self.repo)
         receipts = {m: snap.details[m]["prepared"] for m in self.members}
-        actual = set(TrackerService._changed_paths(wt, self.start, head))
         evidence: dict[str, Any] = {
             "status": "passed", "project_id": "tractable", "repository": str(self.repo), "batch_id": BATCH,
             "tree_worktree": wt, "tree_revision": head, "integration_branch": "main",
             "integration_head": head, "scope_hash": batch["scope_hash"],
             "member_heads": {m: r["accepted_head"] for m, r in receipts.items()},
             "member_ranges": {m: {"base": r["source_base"], "head": r["accepted_head"]} for m, r in receipts.items()},
-            "changed_files": sorted(actual - store.excluded_paths(snap, BATCH)),
+            "changed_files": sorted(final_changed_files(
+                wt, self.start, head, batch["integration_log"], receipts.values(),
+            )),
             "final_pr": batch["final_pr"], "suite": "combined-tree", "clean": True,
         }
         if acceptance_for is not None:
@@ -1337,6 +1323,104 @@ def test_develop_merge_over_git_is_excluded_and_never_hides_member_changes(tmp_p
     assert flow.bind()["ok"]
     evidence = flow.evidence()
     assert "docs/dev.txt" not in evidence["changed_files"] and evidence["changed_files"] == ["a/f2"]
+    unreadable = flow.snapshot()
+    unreadable.index["batches"][BATCH]["integration_log"][-1]["merged_parent"] = h("missing")
+    with pytest.raises(TodoError) as exc:
+        flow.leader._validate_final_checkout(unreadable, "a", evidence)
+    assert exc.value.code == "E_FINAL_EVIDENCE"
+    assert merged in str(exc.value)
+    assert flow.finish("a", evidence)["ok"]
+
+
+@pytest.mark.parametrize("in_scope", [True, False])
+def test_develop_merge_conflict_resolution_stays_in_final_scope(tmp_path: Path, in_scope: bool) -> None:
+    scope = ["a/**", "docs/branch.txt"] if in_scope else ["a/**"]
+    flow = Flow(tmp_path, ["a"], {"a": scope}, develop=True)
+    assert flow.land_and_prepare("a", {"a/f2": "member\n"})["ok"]
+    _git(flow.repo, "checkout", "--quiet", "develop-side")
+    flow.write(flow.repo, {"docs/branch.txt": "upstream version\n"})
+    flow.commit(flow.repo, "develop adds a second path")
+    _git(flow.repo, "update-ref", "refs/remotes/origin/develop", flow.rev())
+    _git(flow.repo, "checkout", "--quiet", "main")
+    before = flow.rev()
+    _git(flow.repo, "merge", "--quiet", "--no-ff", "--no-commit", "refs/remotes/origin/develop")
+    # As in BenchBox corpus-rule-r4, the merge brings in a branch edit on a develop-touched path.
+    flow.write(flow.repo, {"docs/branch.txt": "branch resolution\n"})
+    flow.commit(flow.repo, "merge with a branch-specific resolution")
+    advanced = flow.leader.advance_batch_head(
+        BATCH, GEN, expected_head=before, head=flow.rev(), reason="develop-merge",
+        changed_files=["docs/branch.txt", "docs/dev.txt"],
+    )
+    assert advanced["ok"], advanced
+    assert flow.bind()["ok"]
+    evidence = flow.evidence()
+    generation = flow.take("a")
+    refused = flow.leader.finish("a", generation, {**evidence, "changed_files": ["a/f2"]})
+    assert not refused["ok"] and refused["code"] == "E_FINAL_EVIDENCE", refused
+    evidence["changed_files"] = ["a/f2", "docs/branch.txt"]
+    result = flow.leader.finish("a", generation, evidence)
+    if in_scope:
+        assert result["ok"], result
+    else:
+        assert not result["ok"] and result["code"] == "E_FINAL_EVIDENCE", result
+        assert "unauthorized file 'docs/branch.txt'" in result["error"]
+
+
+def test_final_evidence_compares_against_latest_recorded_develop_parent(tmp_path: Path) -> None:
+    flow = Flow(tmp_path, ["a"], {"a": ["a/**", "docs/dev.txt"]}, develop=True)
+    assert flow.land_and_prepare("a", {"a/f2": "member\n"})["ok"]
+    before = flow.rev()
+    _git(flow.repo, "merge", "--quiet", "--no-ff", "refs/remotes/origin/develop", "-m", "merge first develop")
+    first = flow.rev()
+    advanced = flow.leader.advance_batch_head(
+        BATCH, GEN, expected_head=before, head=first, reason="develop-merge", changed_files=["docs/dev.txt"],
+    )
+    assert advanced["ok"], advanced
+    _git(flow.repo, "checkout", "--quiet", "develop-side")
+    flow.write(flow.repo, {"docs/dev.txt": "new develop content\n"})
+    flow.commit(flow.repo, "develop edits the path again")
+    _git(flow.repo, "update-ref", "refs/remotes/origin/develop", flow.rev())
+    _git(flow.repo, "checkout", "--quiet", "main")
+    _git(flow.repo, "merge", "--quiet", "--no-ff", "--no-commit", "refs/remotes/origin/develop")
+    flow.write(flow.repo, {"docs/dev.txt": "develop\n"})
+    flow.commit(flow.repo, "merge latest develop but keep old content")
+    advanced = flow.leader.advance_batch_head(
+        BATCH, GEN, expected_head=first, head=flow.rev(), reason="develop-merge", changed_files=[],
+    )
+    assert advanced["ok"], advanced
+    assert flow.bind()["ok"]
+    evidence = flow.evidence()
+    assert evidence["changed_files"] == ["a/f2", "docs/dev.txt"]
+    assert flow.finish("a", evidence)["ok"]
+
+
+def test_final_evidence_keeps_owned_paths_only_if_in_actual_diff(tmp_path: Path) -> None:
+    flow = Flow(tmp_path, ["a"], SCOPE, develop=True)
+    ready = flow.land_and_prepare("a", {"a/f1": "member\n", "a/transient": "member\n"})
+    assert ready["ok"], ready
+    before = flow.rev()
+    flow.write(flow.repo, {"shared/f": "fix\n", "a/transient": None})
+    flow.commit(flow.repo, "leader fix reverts a member path")
+    fix = flow.rev()
+    advanced = flow.leader.advance_batch_head(
+        BATCH, GEN, expected_head=before, head=fix, reason="fix", changed_files=["a/transient", "shared/f"],
+    )
+    assert advanced["ok"], advanced
+    _git(flow.repo, "checkout", "--quiet", "develop-side")
+    flow.write(flow.repo, {"a/f1": "develop member path\n", "shared/f": "develop fix path\n"})
+    flow.commit(flow.repo, "develop changes both owned paths")
+    _git(flow.repo, "update-ref", "refs/remotes/origin/develop", flow.rev())
+    _git(flow.repo, "checkout", "--quiet", "main")
+    _git(flow.repo, "merge", "--quiet", "--no-ff", "-X", "theirs", "refs/remotes/origin/develop", "-m", "merge develop")
+    merged = flow.rev()
+    advanced = flow.leader.advance_batch_head(
+        BATCH, GEN, expected_head=fix, head=merged, reason="develop-merge",
+        changed_files=sorted(changed_paths(flow.repo, fix, merged)),
+    )
+    assert advanced["ok"], advanced
+    assert flow.bind()["ok"]
+    evidence = flow.evidence(["a"])
+    assert evidence["changed_files"] == ["a/f1", "shared/f"]
     assert flow.finish("a", evidence)["ok"]
 
 

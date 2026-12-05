@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-05
+
+### Fixed
+
+- Final batch evidence counts branch edits made during develop merges. Only
+  paths that match the last recorded develop parent and were not changed by a
+  member or leader fix are exempt from the batch's frozen scope.
+
 ## [1.3.2] - 2026-11-25
 
 ### Fixed

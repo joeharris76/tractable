@@ -350,8 +350,8 @@ Checks, in order (all state-free on failure):
    every `develop-merge` (`E_BATCH_HEAD`); (b) every path in `changed_files` must also differ
    between `merge-base(expected_head, merged_parent)` and `merged_parent`,
    otherwise `E_BATCH_HEAD` ("merge introduces non-develop content"). The paths
-   are then exempt from the scope check, because they come from the integration
-   base, not from members. `develop_ref` is fixed once at `register_batch` (an immutable batch field under
+   are candidates for the final scope exemption (§2.5). `develop_ref` is fixed
+   once at `register_batch` (an immutable batch field under
    `refs/remotes/`, for example `refs/remotes/origin/develop`) because the
    registered `delivery_boundary` is a free-form token (`final-pr` in practice),
    not a branch name; the owner cannot pick a convenient ref per call.
@@ -362,7 +362,7 @@ Checks, in order (all state-free on failure):
 on (§2.3). For `fix`, the entry's `requires_acceptance` lists every member whose
 receipt `changed_files` intersects the advance's files at the time of the advance
 (fix touching earlier member files, §2.5). For `develop-merge`,
-`requires_acceptance` is empty and the files join the **excluded set** (§2.5).
+`requires_acceptance` is empty and the files become candidates for the scope exemption (§2.5).
 
 **Idempotent retry.** If the log contains an entry whose `head` equals `head`,
 with `previous_head == expected_head`, `reason` and `changed_files` equal to the
@@ -421,12 +421,12 @@ acceptance, not a weaker one). Missing or mismatched entries are refused with
 - Ancestry replaces byte-equality: the final tree contains `start_head`, every
   logged head and every member's `accepted_head` (`E_FINAL_EVIDENCE`).
 - `changed_files` must equal `git diff --no-renames --name-only start_head..tree_revision`
-  **minus the excluded set**. The excluded set is the union of `develop-merge`
-  entries' files, minus every path in a member receipt's `changed_files` or in a
-  `fix` entry's files (a path that a member or fix also touched stays subject to
-  scope). Each remaining path must match the union of member scopes. A
-  `develop-merge` therefore never needs to fit a member scope, and never hides a
-  member or fix change to the same path.
+  **minus the excluded set**. A path listed by any recorded `develop-merge`
+  is excluded only if its final tree entry matches the last recorded develop
+  merge's second parent and no member receipt or `fix` entry lists it. A match
+  against an older develop parent is not enough. Each remaining path must
+  match the union of member scopes. Paths absent from the start-to-final diff
+  are never added by historical receipts or log entries.
 
 **Silent-revert counterexample.** B descends from A (so B's base is a recorded
 head containing A's work), restores A's line in a shared file and lands last. B's
