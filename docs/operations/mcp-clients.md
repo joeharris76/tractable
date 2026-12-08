@@ -258,7 +258,7 @@ Then drive the workflow through the client:
 ## The `todo` skill
 
 The canonical `todo` skill in `skill-sync-skills` teaches the workflow above,
-mirrored into `.claude/skills/`, `.codex/skills/`, and `.gemini/skills/`. See
+mirrored into `.claude/skills/` and `.codex/skills/`. See
 [`skill-deployment.md`](skill-deployment.md) for how those mirrors are
 generated and verified.
 

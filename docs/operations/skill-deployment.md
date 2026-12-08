@@ -2,8 +2,8 @@
 
 ## What ships, and why
 
-This repository commits the agent skills it needs into three tracked trees:
-`.claude/skills/`, `.codex/skills/`, and `.gemini/skills/`. They are generated
+This repository commits the agent skills it needs into two tracked trees:
+`.claude/skills/` and `.codex/skills/`. They are generated
 mirrors, not hand-edited files.
 
 They are committed on purpose so contributors, CI runners, and agents have
@@ -36,7 +36,7 @@ skill-sync preview                   # show what apply would change
 skill-sync apply                     # copy the payload (needs source checkouts)
 skill-sync verify                    # offline integrity gate (needs no sources)
 git add skill-sync.conf \
-        .claude/skills .codex/skills .gemini/skills .gitattributes
+        .claude/skills .codex/skills .gitattributes
 ```
 
 `skill-sync` here is the wrapper from `joeharris76/skill-sync` at the revision

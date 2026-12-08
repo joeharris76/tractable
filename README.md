@@ -97,7 +97,7 @@ for each are in
 
 Your agent now has the tracker. It creates work with `create_item`, then runs
 the loop below. The canonical `todo` skill from the `skill-sync-skills` catalog
-is mirrored into `.claude/`, `.codex/`, and `.gemini/` to teach the workflow.
+is mirrored into `.claude/` and `.codex/` to teach the workflow.
 
 ## Concepts
 

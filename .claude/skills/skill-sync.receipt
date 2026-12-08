@@ -3,7 +3,7 @@
 # carries no hashes and attests nothing about the current contents.
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = 3b684e08b884f17f87e7855faa2364d1b67263ff
+rev = 865e31173a897df811308e501b97b966539ee395
 dir = skills
 skill = code
 skill = docs
@@ -15,7 +15,7 @@ skill = test
 skill = todo
 
 source = https://github.com/joeharris76/skill-sync.git
-rev = 25e1e47693d8b0b2aba91d3ad3dbc0c14b8d3c4c
+rev = 3332f0926b21e604cd889a786c39b1115149dd1b
 dir = skills
 skill = skill-sync
 
