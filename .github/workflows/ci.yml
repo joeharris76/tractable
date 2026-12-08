@@ -33,7 +33,7 @@ jobs:
           uv run tractable list --state-remote /tmp/ci-state.git --state-branch todo-state
 
       # Integrity gate: proves the committed skill mirrors under
-      # .claude/.codex/.gemini are exactly what skill-sync wrote, checked
+      # .claude/.codex are exactly what skill-sync wrote, checked
       # against each target's skill-sync.manifest. It reads no skill source,
       # so it cannot be broken by an upstream catalog moving; the tool itself
       # is pinned by commit so CI does not execute a moving target. The
