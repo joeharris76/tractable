@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "A written concurrency analysis and stress-test benchmark quantify LOCK_EX wait/StoreBusy failures during concurrent read/write bursts + maintenance on a realistic multi-thousand-commit local fixture.",
+    "Owner decision is recorded on the chosen concurrency model (running geometric/full repack under LOCK_SH with safe pack-vanish retry vs keeping LOCK_EX with bounded non-blocking deferrals/shorter windows).",
+    "Implemented mitigation prevents routine reads and writes from stalling to the 20s StoreBusy timeout during background maintenance while preserving zero data loss, zero false corruption rebuilds, and safe exclusion against repair(), prune_cache(), and sync_tip().",
+    "Multi-process concurrency stress test (concurrent readers, writers, and maintenance) and full pytest + ruff check pass cleanly, and docs/adr/0011-git-object-store-cache.md (or its amending ADR) plus docs/measurements.md accurately document the locking contract and measured tail latency."
+  ],
+  "context": "In src/tractable/git_store.py, Store.maintain() acquires MAINTENANCE_LOCK_NAME (LOCK_EX, non-blocking) and then acquires LOCK_NAME (LOCK_EX), blocking all concurrent Store.using() readers and writers (which hold LOCK_SH with a 20s LOCK_WAIT_S cap before raising StoreBusy / E_STATE). docs/measurements.md measured a 36s lock wait (49s total finish) during background repack under load. ADR 0011 mistakenly states 'Maintenance also holds the shared lock', even though the code holds LOCK_EX.",
+  "description": "Problem:\nStore.maintain() in src/tractable/git_store.py holds LOCK_EX on store.lock for the entire duration of git repack and git prune. Even though PR #91 replaced most inline full repacks with background --geometric=2 compaction, every background geometric or escalated full repack still blocks all concurrent readers and writers behind LOCK_EX, causing tail-latency spikes and 20s StoreBusy (E_STATE) timeouts under heavy multi-agent load.\n\nScope:\nInvestigate and resolve the maintenance lock contention in src/tractable/git_store.py so background maintenance does not stall concurrent reads and writes behind LOCK_EX, while keeping store.repair(), prune_cache(), and sync_tip() strictly serialized against maintenance.\n\nDecision Gates:\n- Hard-to-reverse concurrency decision requiring full research pass + stress test + owner approval before implementation:\n  Evaluate Option A (hold LOCK_SH on store.lock plus LOCK_EX on maintenance.lock during git repack/prune, with explicit handling for transient missing-pack errors if git repack -d unlinks an old pack between a reader's pack scan and open) vs Option B (two-phase repack without -d under LOCK_SH followed by brief pack cleanup under LOCK_EX, or git maintenance/multi-pack-index strategies) vs Option C (retain LOCK_EX with tighter work limits and explicit contention telemetry).\n- Must verify behavior on both macOS and Linux Git versions >= 2.31 before recommending an option.\n\nGuardrails:\n- Never allow concurrent repair(), prune_cache(), or sync_tip() to move or replace store.git while maintenance runs (LOCK_SH on store.lock still excludes those LOCK_EX operations).\n- Never let a transient race during repack delete recently written unreferenced objects from an in-flight mutation (keep -A and PRUNE_EXPIRE safety or equivalent) or trigger spurious full-store repair() wipes.\n- Never mask real corruption: genuine StoreError must still trigger repair() under LOCK_EX.\n- Measure before and after tail latency (p95/p99 and StoreBusy count) under concurrent load.",
+  "links": [
+    "src/tractable/git_store.py",
+    "docs/adr/0011-git-object-store-cache.md",
+    "docs/measurements.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:01:34Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4001040008000000000000010",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}

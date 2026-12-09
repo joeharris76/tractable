@@ -1033,6 +1033,13 @@
       "status": "done",
       "title": "Mitigate inline maintenance latency cliff during heavy write bursts"
     },
+    "store-maintenance-lock-contention-reduction": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Reduce LOCK_EX read/write stalls during background object-store maintenance"
+    },
     "store-ratio-bound-tiny-edits": {
       "claim": null,
       "needs": [],
