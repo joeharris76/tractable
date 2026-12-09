@@ -166,6 +166,16 @@
       "status": "dropped",
       "title": "Add a way to exclude queries from a BenchBox run"
     },
+    "benchbox-rollout-tractable-1-4-0-and-cache-prune": {
+      "claim": null,
+      "needs": [
+        "release-tractable-1-4-0",
+        "todo-skill-session-state-and-1-4-0-rollout"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Roll out tractable 1.4.0 wheel, 1.4.0 todo skill mirror, and cache prune in BenchBox"
+    },
     "bound-config-discovery": {
       "claim": null,
       "needs": [],
