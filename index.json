@@ -976,10 +976,10 @@
     },
     "store-ancestor-rewind-reconciliation": {
       "claim": {
-        "expires_at": "2026-12-10T16:36:31Z",
-        "generation": "227625f96e3a4d10b53fbff317b43057",
+        "expires_at": "2026-12-10T20:00:39Z",
+        "generation": "4681e7ce99e74e06ad5424e5d960ffc2",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98"
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
       },
       "needs": [],
       "priority": "low",

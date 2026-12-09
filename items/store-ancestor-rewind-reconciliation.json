@@ -22,6 +22,17 @@
       "op": "take",
       "op_id": "a1000001000040008000000000000008",
       "session_id": "b780011d730848358f67cb85e1041054"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T20:00:39Z",
+      "client": "antigravity-client",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98",
+      "generation": "4681e7ce99e74e06ad5424e5d960ffc2",
+      "op": "takeover",
+      "op_id": "a1000001000040008000000000000009",
+      "reason": "Previous MCP server instance terminated on host server restart; resuming active implementation.",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
 }
