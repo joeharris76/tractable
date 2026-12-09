@@ -276,6 +276,16 @@ def cmd_cache_prune(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_cache_sync(args: argparse.Namespace) -> int:
+    try:
+        ref, _ = _ref_from(args)
+        report = git_backend.sync_tip(ref, cache_dir=_cache(args), maintain=args.maintain)
+    except TractableError as exc:
+        return _fail(str(exc))
+    _emit(report)
+    return EXIT_OK
+
+
 def cmd_batch_show(args: argparse.Namespace) -> int:
     try:
         ref, _ = _ref_from(args)
@@ -384,6 +394,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prune.add_argument("--dry-run", action="store_true", help="list what would be removed without removing it")
     prune.set_defaults(func=cmd_cache_prune)
+
+    sync = cache_sub.add_parser(
+        "sync",
+        help="resync the local store tip with the authoritative remote branch (handles rewinds)",
+    )
+    _add_target_options(sync)
+    sync.add_argument(
+        "--maintain",
+        action="store_true",
+        help="repack and prune the local store after syncing",
+    )
+    sync.set_defaults(func=cmd_cache_sync)
 
     return parser
 

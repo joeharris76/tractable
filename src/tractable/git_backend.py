@@ -1104,9 +1104,14 @@ def read(ref: StateRef, cache_dir: str | Path) -> ReadOutcome:
         )
     _open_store(store, ref)
     for attempt in (1, 2):
+        rewind_candidate = False
         try:
             with store.using():
                 outcome = _read_tip(store, ref, tip)
+                if outcome is not None:
+                    local_tip = store.tip()
+                    if local_tip and local_tip != outcome.rev and store.is_ancestor(outcome.rev, local_tip):
+                        rewind_candidate = True
         except subprocess.TimeoutExpired as exc:
             raise _local_timeout(exc) from exc
         except StoreError as exc:
@@ -1117,9 +1122,89 @@ def read(ref: StateRef, cache_dir: str | Path) -> ReadOutcome:
         if outcome is None:
             # The remote flaked mid-read; fall back to this branch's cache.
             return _offline_cached(store, ref, cache_dir)
+        if rewind_candidate:
+            _reconcile_ancestor_rewind(store, ref)
         store.maybe_maintain()
         return outcome
     raise AssertionError("unreachable")
+
+
+def _reconcile_ancestor_rewind(store: Store, ref: StateRef) -> None:
+    """Confirm and reconcile an intentional remote ancestor rewind under LOCK_EX.
+
+    A slow concurrent reader can observe an older commit while another writer
+    already pushed a descendant, so ordinary ``advance_tip`` skips ancestors.
+    Re-checking the authoritative remote inside the exclusive store lock rules
+    out that race: if the remote still points at a strict ancestor of the
+    local tip, ``TIP_REF`` is reset to match the remote. Never fails the read.
+    """
+    try:
+        with store.using_exclusive():
+            local_tip = store.tip()
+            if local_tip is None:
+                return
+            authoritative = ls_remote_tip(ref, timeout=READ_PROBE_TIMEOUT_S)
+            if authoritative is None or authoritative == local_tip:
+                return
+            if store.has_commit(authoritative):
+                if store.is_ancestor(authoritative, local_tip):
+                    store.force_tip(authoritative)
+                return
+            with store.incoming(_remote_location(ref), ref.branch, _fetch_timeout(store)) as (fetch, fetched):
+                if fetch.returncode == 0 and fetched is not None:
+                    store.force_tip(fetched)
+    except (TodoError, StoreError, StoreBusy, OSError, subprocess.TimeoutExpired):
+        return
+
+
+def sync_tip(
+    ref: StateRef,
+    cache_dir: str | Path | None = None,
+    *,
+    maintain: bool = False,
+) -> dict[str, Any]:
+    """Authoritatively resync the local store tip with the remote branch.
+
+    Runs under the exclusive store lock and fetches the remote branch inside
+    the lock, so intentional ancestor rewinds and divergent force-pushes are
+    reconciled without racing concurrent readers.
+    """
+    store = _store(ref, cache_dir)
+    _open_store(store, ref)
+    with _store_errors(), store.using_exclusive():
+        previous = store.tip()
+        timeout = _fetch_timeout(store)
+        try:
+            with store.incoming(_remote_location(ref), ref.branch, timeout) as (fetch, tip):
+                if fetch.returncode != 0 or tip is None:
+                    if _branch_missing(fetch.stderr):
+                        raise _missing_branch_error(ref)
+                    raise TodoError(
+                        f"remote {ref.display_remote!r} unreachable: {_brief(fetch.stderr)}",
+                        code=E_OFFLINE,
+                    )
+                rewound = bool(previous and previous != tip and store.is_ancestor(tip, previous))
+                store.force_tip(tip)
+        except subprocess.TimeoutExpired as exc:
+            raise TodoError(
+                f"remote {ref.display_remote!r} did not answer within {timeout}s",
+                code=E_OFFLINE,
+            ) from exc
+    maintained = False
+    if maintain:
+        with _store_errors():
+            maintained = store.maintain()
+    else:
+        store.maybe_maintain()
+    return {
+        "remote": ref.display_remote,
+        "branch": ref.branch,
+        "previous_rev": previous,
+        "rev": tip,
+        "changed": previous != tip,
+        "rewound": rewound,
+        "maintained": maintained,
+    }
 
 
 def _read_tip(store: Store, ref: StateRef, tip: str) -> ReadOutcome | None:

@@ -371,6 +371,22 @@ class Store:
             self.active_id = self.store_id()
             yield
 
+    @contextmanager
+    def using_exclusive(self) -> Iterator[None]:
+        """Hold the exclusive lock for authoritative tip resyncs.
+
+        Like :meth:`using`, ensures the store exists and bounds lock wait
+        with :data:`LOCK_WAIT_S`.
+        """
+        with self._flock(LOCK_NAME, fcntl.LOCK_EX if fcntl else 0, wait_s=LOCK_WAIT_S):
+            try:
+                os.utime(self.ns / LOCK_NAME)
+            except OSError:
+                pass
+            self.open()
+            self.active_id = self.store_id()
+            yield
+
     def repair(self, failed_id: str) -> None:
         """Replace a damaged store with a fresh, empty one.
 
@@ -424,6 +440,15 @@ class Store:
             old = current or "0" * len(new)
             if self.git(["update-ref", TIP_REF, new, old]).returncode == 0:
                 return
+
+    def force_tip(self, new: str) -> None:
+        """Unconditionally point :data:`TIP_REF` at *new*.
+
+        Callers must hold :meth:`using_exclusive` and verify *new* from the
+        authoritative remote inside that lock, so a slow racing reader can
+        never move the tip backwards.
+        """
+        self._ok(["update-ref", TIP_REF, new])
 
     @contextmanager
     def incoming(

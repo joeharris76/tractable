@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `tractable cache sync [--maintain]` authoritatively resyncs a state branch's
+  local store tip with the remote under the exclusive store lock, recovering
+  from intentional remote ancestor rewinds and divergent force-pushes. Online
+  reads also reconcile ancestor rewinds automatically by re-verifying the
+  remote tip inside the exclusive store lock only when the observed remote tip
+  is a strict ancestor of the local tip, keeping concurrent slow readers safe.
 - Decisions and open questions. `record_decision(id, text, kind, source,
   answers, operation_id)` appends to a task's permanent decision log without a
   claim. A decision names where the owner made it (`source`); a question stays
