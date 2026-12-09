@@ -29,6 +29,15 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Local cache maintenance now uses a tiered compaction ladder built on
+  `git repack --geometric=2` to remove the synchronous full-repack latency
+  cliff during write bursts: above 8 MiB slack it spawns detached geometric
+  compaction (respecting cooldown), above 16 MiB it bypasses the cooldown while
+  staying detached (skipping redundant spawns when maintenance is already
+  running), and above the 64 MiB emergency ceiling it runs fast geometric
+  compaction inline without rewriting the base pack. Full `repack -A` + `prune`
+  runs on `tractable cache prune`, `tractable cache sync --maintain`, or in the
+  background when geometric compaction leaves slack above the 8 MiB cap.
 - Local cache namespaces normalize network remote URLs and SSH/scp spellings
   (stripping userinfo, default ports, trailing slashes, and trailing `.git`,
   lowercasing the host, and unifying `https://`, `ssh://`, and `git@host:path`

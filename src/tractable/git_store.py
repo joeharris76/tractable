@@ -48,9 +48,14 @@ MAINTENANCE_LOCK_NAME = "maintenance.lock"
 MAINTENANCE_STAMP_NAME = "maintenance.stamp"
 MAINTENANCE_ERROR_NAME = "maintenance.error"
 SLACK_CAP_BYTES = 8 * 1024 * 1024
-# Past this, maintenance runs inline whatever the cooldown: bursts and a
-# failing background run cannot grow the store without bound.
+# Past this, background maintenance bypasses the cooldown to handle write
+# bursts without blocking the caller synchronously.
 HARD_SLACK_CAP_BYTES = 2 * SLACK_CAP_BYTES
+# Emergency ceiling (e.g. if detached background spawning fails on a host):
+# run fast geometric compaction inline so slack still stays bounded without
+# rewriting the full base pack on the caller's request.
+EMERGENCY_SLACK_CAP_BYTES = 8 * SLACK_CAP_BYTES
+GEOMETRIC_FACTOR = 2
 MAINTENANCE_INTERVAL_S = 600
 MAINTENANCE_RETRY_S = 60
 # Longest a read or write waits for the exclusive maintenance lock before it
@@ -634,13 +639,37 @@ class Store:
             return 0
         return max(0, loose + sum(packs) - max(packs, default=0))
 
-    def maybe_maintain(self) -> None:
-        """Start maintenance when slack passes the cap. Never raises.
+    def _maintenance_busy(self) -> bool:
+        """True when a maintenance worker already holds the maintenance lock."""
+        with _probe_unlocked(self.ns / MAINTENANCE_LOCK_NAME) as free:
+            return not free
 
-        Below :data:`HARD_SLACK_CAP_BYTES` a detached process runs it, at most
-        once per :data:`MAINTENANCE_INTERVAL_S` (or :data:`MAINTENANCE_RETRY_S`
-        after a failure). Past the hard cap it runs inline, so bursts of
-        writes and a failing background run are bounded and the caller pays.
+    def _spawn_maintain(self, *, full: bool = False) -> None:
+        if self._maintenance_busy():
+            return
+        env = git_env()
+        # The child must import this package however the parent did.
+        env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
+        action = "maintain-full" if full else "maintain-geometric"
+        subprocess.Popen(
+            [sys.executable, "-c", MAINTAIN_ENTRY, action, str(self.ns)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True, env=env,
+        )
+
+    def maybe_maintain(self) -> None:
+        """Start tiered maintenance when slack passes the cap. Never raises.
+
+        In ``background`` mode (the default):
+        - Above :data:`SLACK_CAP_BYTES` (8 MiB): spawn detached geometric
+          compaction, at most once per :data:`MAINTENANCE_INTERVAL_S` (or
+          :data:`MAINTENANCE_RETRY_S` after a failure).
+        - Above :data:`HARD_SLACK_CAP_BYTES` (16 MiB): bypass the cooldown and
+          spawn detached geometric compaction without blocking the caller.
+        - Above :data:`EMERGENCY_SLACK_CAP_BYTES` (64 MiB): run fast geometric
+          compaction inline (never a full base-pack rewrite), and if slack
+          still exceeds the emergency cap afterwards, spawn a detached full
+          repack.
         """
         mode = os.environ.get(MAINTENANCE_ENV, "background")
         if mode == "off":
@@ -655,31 +684,32 @@ class Store:
                 interval = MAINTENANCE_RETRY_S if failed else MAINTENANCE_INTERVAL_S
                 if stamp.exists() and time.time() - stamp.stat().st_mtime < interval:
                     return
-            if mode == "inline" or slack > HARD_SLACK_CAP_BYTES:
+            if mode == "inline":
                 self.maintain()
                 return
-            env = git_env()
-            # The child must import this package however the parent did.
-            env["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
-            subprocess.Popen(
-                [sys.executable, "-c", MAINTAIN_ENTRY, "maintain", str(self.ns)],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                start_new_session=True, close_fds=True, env=env,
-            )
+            if slack > EMERGENCY_SLACK_CAP_BYTES:
+                self.maintain(full=False, escalate=False)
+                if self.slack() > EMERGENCY_SLACK_CAP_BYTES:
+                    self._spawn_maintain(full=True)
+                return
+            self._spawn_maintain(full=False)
         except (OSError, StoreError, subprocess.SubprocessError):
             return
 
-    def maintain(self) -> bool:
+    def maintain(self, *, full: bool = True, escalate: bool = True) -> bool:
         """Repack, prune and drop leaked fetch refs. False when already running.
 
-        ``repack -A`` keeps unreachable objects as loose objects stamped
-        with their pack's time, and ``prune`` removes only those older than
-        :data:`PRUNE_EXPIRE`. Objects another process wrote moments ago and
-        has not referenced yet (a fetch about to set its ref, a commit about
-        to be pushed) therefore survive. Packs created after the repack
-        starts are never touched. The shared store lock is held throughout,
-        so a repair never moves the store aside mid-repack. A failure is
-        recorded in ``maintenance.error`` and retried sooner.
+        With ``full=False``, runs incremental geometric compaction
+        (``repack --geometric=2 -d -l -q``), packing loose objects and rolling
+        up small packs without rewriting the large base pack. When *escalate*
+        is true and slack still exceeds :data:`SLACK_CAP_BYTES` afterwards, it
+        falls back to a full ``repack -A -d -l -q`` and ``prune``.
+
+        With ``full=True`` (the default for direct calls and ``cache prune``),
+        runs ``repack -A -d -l -q`` and ``prune --expire=PRUNE_EXPIRE``.
+        ``-A`` keeps unreachable objects as loose objects stamped with their
+        pack's time so recent objects from concurrent processes survive. A
+        failure is recorded in ``maintenance.error`` and retried sooner.
         """
         if not self.exists():
             return False
@@ -700,8 +730,17 @@ class Store:
                                 self.git(["update-ref", "-d", INCOMING_PREFIX + ref.name])
                         except OSError:
                             continue
-                    self._ok(["repack", "-A", "-d", "-l", "-q"], timeout=max(self.timeout, 600))
-                    self._ok(["prune", f"--expire={PRUNE_EXPIRE}"], timeout=max(self.timeout, 600))
+                    if full:
+                        self._ok(["repack", "-A", "-d", "-l", "-q"], timeout=max(self.timeout, 600))
+                        self._ok(["prune", f"--expire={PRUNE_EXPIRE}"], timeout=max(self.timeout, 600))
+                    else:
+                        self._ok(
+                            ["repack", f"--geometric={GEOMETRIC_FACTOR}", "-d", "-l", "-q"],
+                            timeout=max(self.timeout, 600),
+                        )
+                        if escalate and self.slack() > SLACK_CAP_BYTES:
+                            self._ok(["repack", "-A", "-d", "-l", "-q"], timeout=max(self.timeout, 600))
+                            self._ok(["prune", f"--expire={PRUNE_EXPIRE}"], timeout=max(self.timeout, 600))
                 except (OSError, StoreError, subprocess.SubprocessError) as exc:
                     try:
                         error.write_text(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {exc}\n")
@@ -886,9 +925,10 @@ def prune_cache(
 
 
 def _main(argv: list[str]) -> int:
-    if len(argv) == 2 and argv[0] == "maintain":
+    if len(argv) == 2 and argv[0] in ("maintain", "maintain-full", "maintain-geometric"):
         try:
-            Store(Path(argv[1]), run_git).maintain()
+            full = argv[0] != "maintain-geometric"
+            Store(Path(argv[1]), run_git).maintain(full=full)
         except (OSError, StoreError, subprocess.SubprocessError):
             return 1
         return 0
