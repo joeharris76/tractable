@@ -181,10 +181,15 @@
       "title": "Additive bulk_transfer aborts on colliding deferrals.id because the references in event payloads are not remapped"
     },
     "cache-namespace-url-normalization": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T15:11:29Z",
+        "generation": "45b44ea1ecee47e0ab9fcf02f15b5299",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Normalize remote URLs in namespace hashing with migration path"
     },
     "capability-removal-replacement-rule": {
