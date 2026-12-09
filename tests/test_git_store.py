@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -836,3 +837,93 @@ def test_store_creation_refuses_git_below_the_minimum(tmp_path: Path, monkeypatc
     with pytest.raises(git_store.StoreError, match=r"git 2\.31 or newer is required; found 2\.30\.9"):
         store.open()
     assert git_store.MIN_GIT_VERSION == (2, 31)
+
+
+def test_namespace_normalizes_equivalent_url_and_ssh_spellings() -> None:
+    equivalent = [
+        "https://github.com/BenchBox-dev/BenchBox",
+        "https://github.com/BenchBox-dev/BenchBox.git",
+        "https://github.com/BenchBox-dev/BenchBox/",
+        "https://github.com/BenchBox-dev/BenchBox.git/",
+        "https://user:secret@GITHUB.COM:443/BenchBox-dev/BenchBox.git",
+        "ssh://git@github.com/BenchBox-dev/BenchBox.git",
+        "ssh://git@github.com:22/BenchBox-dev/BenchBox",
+        "git@github.com:BenchBox-dev/BenchBox.git",
+        "git@github.com:BenchBox-dev/BenchBox",
+        "git://github.com/BenchBox-dev/BenchBox.git",
+    ]
+    hashes = {git_backend.namespace(git_backend.StateRef(remote=url, branch="todo-state")) for url in equivalent}
+    assert len(hashes) == 1
+    assert git_backend.normalize_remote(equivalent[0]) == "github.com/BenchBox-dev/BenchBox"
+
+    # Distinct branches, hosts, non-default ports, and local .git dirs stay distinct.
+    assert git_backend.namespace(git_backend.StateRef(remote=equivalent[0], branch="other")) not in hashes
+    assert git_backend.namespace(git_backend.StateRef(remote="https://gitlab.com/BenchBox-dev/BenchBox.git")) not in hashes
+    assert git_backend.namespace(git_backend.StateRef(remote="https://github.com:8443/BenchBox-dev/BenchBox.git")) not in hashes
+    assert git_backend.namespace(git_backend.StateRef(remote="/tmp/repo")) != git_backend.namespace(
+        git_backend.StateRef(remote="/tmp/repo.git")
+    )
+
+
+def test_legacy_namespace_serves_offline_and_adopts_on_open(tmp_path: Path) -> None:
+    local_remote = _remote(tmp_path)
+    tip = git_backend.bootstrap(local_remote)
+    cache = tmp_path / "cache"
+    # Populate a real store from the local remote, then place it under a
+    # pre-normalization URL namespace as an older client would have created.
+    git_backend.read(local_remote, cache)
+    seeded = git_backend._store(local_remote, cache)
+
+    url_ref = git_backend.StateRef(remote="https://github.com/BenchBox-dev/BenchBox.git", branch="todo-state")
+    alt_ref = git_backend.StateRef(remote="git@github.com:BenchBox-dev/BenchBox", branch="todo-state")
+    assert git_backend.namespace(url_ref) == git_backend.namespace(alt_ref)
+
+    old_ns = cache / git_backend._raw_namespace(url_ref.remote, url_ref.branch)
+    old_ns.mkdir(parents=True)
+    shutil.copytree(seeded.git_dir, old_ns / git_store.STORE_DIRNAME)
+
+    # Offline lookup works from either equivalent spelling before adoption.
+    assert git_backend.cached_revision(url_ref, cache) == tip
+    assert git_backend.cached_revision(alt_ref, cache) == tip
+    offline = git_backend._offline_cached(git_backend._store(alt_ref, cache), alt_ref, cache)
+    assert offline.stale is True and offline.rev == tip
+
+    # Opening the normalized store atomically adopts the existing store.git.
+    norm_store = git_backend._store(alt_ref, cache)
+    assert not norm_store.exists()
+    git_backend._open_store(norm_store, alt_ref)
+    assert norm_store.exists() and norm_store.tip() == tip
+    assert not (old_ns / git_store.STORE_DIRNAME).exists()
+
+
+def test_cache_prune_removes_superseded_pre_normalization_namespaces(tmp_path: Path, capsys) -> None:
+    from tractable.cli import main
+
+    local_remote = _remote(tmp_path)
+    tip = git_backend.bootstrap(local_remote)
+    cache = tmp_path / "cache"
+    git_backend.read(local_remote, cache)
+    seeded = git_backend._store(local_remote, cache)
+
+    url_with_git = "https://github.com/BenchBox-dev/BenchBox.git"
+    url_no_git = "https://github.com/BenchBox-dev/BenchBox"
+    ref = git_backend.StateRef(remote=url_with_git, branch="todo-state")
+    dup_a = cache / git_backend._raw_namespace(url_with_git, "todo-state")
+    dup_b = cache / git_backend._raw_namespace(url_no_git, "todo-state")
+    for dup in (dup_a, dup_b):
+        dup.mkdir(parents=True)
+        shutil.copytree(seeded.git_dir, dup / git_store.STORE_DIRNAME)
+
+    # Before the normalized store has a tip, prune preserves both legacy copies.
+    assert main(["cache", "prune", "--cache-dir", str(cache), "--state-remote", url_with_git]) == 0
+    capsys.readouterr()
+    assert dup_a.exists() and dup_b.exists()
+
+    # Once normalized store adopts one, prune removes both superseded legacy namespaces.
+    norm_store = git_backend._store(ref, cache)
+    git_backend._open_store(norm_store, ref)
+    assert norm_store.tip() == tip
+    assert main(["cache", "prune", "--cache-dir", str(cache), "--state-remote", url_with_git]) == 0
+    capsys.readouterr()
+    assert not dup_a.exists() and not dup_b.exists()
+    assert norm_store.exists() and norm_store.tip() == tip

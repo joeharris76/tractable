@@ -141,7 +141,11 @@ def cmd_validate(args: argparse.Namespace) -> int:
     # Authoritative validation must inspect authoritative state. A stale
     # cache passes only behind an explicit flag, so a CI gate cannot go
     # green on a cached revision while the remote is down.
-    if (git_backend._ns_dir(_cache(args), ref) / "revs").is_dir():
+    cache_dir = _cache(args)
+    has_legacy = (git_backend._ns_dir(cache_dir, ref) / "revs").is_dir() or any(
+        (cache_dir / name).is_dir() for name in git_backend.legacy_namespaces(ref)
+    )
+    if has_legacy:
         print("note: a legacy snapshot cache remains; run `tractable cache prune` to reclaim it", file=sys.stderr)
     failure = git_backend._store(ref, _cache(args)).ns / "maintenance.error"
     if failure.is_file():
@@ -261,11 +265,12 @@ def cmd_cache_prune(args: argparse.Namespace) -> int:
     except TractableError:
         ref = None
     if ref is not None:
-        # A local remote's store is keyed by its resolved path, so its legacy
-        # snapshots may sit under a namespace that no store will ever claim.
-        legacy, current = git_backend.namespace(ref), git_backend._store(ref, cache).ns.name
-        if legacy != current:
-            aliases[legacy] = current
+        # Local remotes and pre-normalization network URLs may sit under
+        # legacy namespaces that the normalized store replaced.
+        current = git_backend._store(ref, cache).ns.name
+        for legacy in git_backend.legacy_namespaces(ref):
+            if legacy != current:
+                aliases[legacy] = current
     report = prune_cache(cache, older_than_days=args.older_than, dry_run=args.dry_run, aliases=aliases)
     _emit(report)
     return EXIT_OK
