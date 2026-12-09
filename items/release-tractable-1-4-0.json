@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Release PR on joeharris76/tractable bumps pyproject.toml version to 1.4.0, updates uv.lock if needed, dates the 1.4.0 section in CHANGELOG.md, and records pre-tag Gate 1 (command line + 'Gate 1: N/N checks passed') and Gate 2 (real downstream consumer floor-CLI command, e.g. tractable validate on BenchBox todo-state, state branch, and pass status) plus date and operator in the PR body before tagging.",
+    "Annotated tag v1.4.0 points to the merged release commit on main, and the tag-push publish.yml workflow produces a GitHub release whose wheel, sdist, and SHA256SUMS match the pre-tag candidate bytes.",
+    "After explicit owner approval, the opt-in PyPI workflow dispatch (publish.yml with publish_pypi=true on ref v1.4.0) passes build, pypi-publish, and distribution-verify; run URL and SHA-256 hashes are recorded on this item.",
+    "Global tool installation is upgraded from PyPI (uv tool upgrade tractable) while preserving a rollback receipt and compatible wheel; tractable --version and tractable-mcp --version both print 1.4.0; uv-receipt.toml keeps the [mcp] extra and no direct wheel URL; operator is notified to restart running MCP sessions."
+  ],
+  "context": "main currently holds the [Unreleased] 1.4.0 changes from PRs #88-#92 (session-state fields, secret/size caps, URL-normalized cache namespaces, ancestor rewind reconciliation and tractable cache sync, tiered geometric maintenance, and closing_note skill mirror sync) while pyproject.toml is 1.3.3. Global tractable-mcp currently runs 1.3.3 and does not expose record_decision, blocked_reason, or acceptance_met until 1.4.0 is published and upgraded.",
+  "description": "Problem:\nmain carries additive 1.4.0 changes (PRs #88-#92) while pyproject.toml, PyPI, and the global tractable/tractable-mcp tools remain at 1.3.3. Until 1.4.0 is verified, tagged, published, and upgraded globally, running MCP servers cannot enforce the new session-state, secret-scan, size-cap, rewind-reconciliation, or geometric-compaction behavior.\n\nScope:\nFollow docs/operations/release-gates.md end to end to cut and publish tractable 1.4.0 to GitHub Releases and PyPI, then upgrade the global uv tool install. Downstream repository vendoring (BenchBox) and todo skill catalog/global updates are tracked in separate dependent items.\n\nDecision Gates:\n- Pre-tag Go/No-Go Gate: Both Gate 1 (scripts/release_gate1.py on a fresh venv built from the release candidate wheel) and Gate 2 (real floor-CLI command such as tractable validate against a real downstream consumer like BenchBox todo-state) MUST pass BEFORE creating or pushing tag v1.4.0. Any failure blocks the tag; never work around a failed gate.\n- Owner PyPI Approval Gate: Ask the owner explicitly before dispatching publish.yml with publish_pypi=true and wait for owner approval of the protected pypi GitHub environment.\n- Reproducibility Gate: If rebuilt artifacts differ from GitHub release assets during pypi-publish, stop and investigate—never move or overwrite a published tag.\n\nGuardrails:\n- Do not bypass any CI check, release gate, or protected PyPI environment rule.\n- Never dispatch publish_pypi=true from a branch ref (tag v1.4.0 only) and never overwrite an existing PyPI release.\n- Save the current 1.3.3 uv-receipt.toml before running uv tool upgrade tractable so rollback remains deterministic.\n- Do not modify BenchBox or hand-edit skill mirrors in this item.\n- Record no credentials or private remote URLs in public PR or tracker evidence.",
+  "links": [
+    "docs/operations/release-gates.md",
+    ".github/workflows/publish.yml",
+    "pyproject.toml",
+    "CHANGELOG.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:01:32Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4000340008000000000000003",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}

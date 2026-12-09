@@ -887,6 +887,16 @@
       "status": "done",
       "title": "Publish workflow, artifact provenance, alias opt-in, splitter brackets"
     },
+    "release-tractable-1-4-0": {
+      "claim": null,
+      "needs": [
+        "fix-op-finish-batch-rollback-keyerror",
+        "release-gate1-1-4-0-path-coverage"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Cut, verify, and publish tractable 1.4.0 to GitHub and PyPI and upgrade global tool"
+    },
     "restore-legacy-carry-findings-and-reject-unknown-tables": {
       "claim": null,
       "needs": [],
