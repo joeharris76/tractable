@@ -4,6 +4,7 @@
     "Tests cover decisions, open questions blocking finish, blocked reasons, acceptance progress, caps and E_SECRET including drop_reason.",
     "MCP schema-cost budget updated with measured numbers."
   ],
+  "closing_note": "Merged in PR #88 (merge commit a6c94fa4cc565c3d4f8ef6468d5d869d7a5dd651). Added ADR 0014, record_decision, blocked_reason, override_blocked, acceptance_met/next_step, 8 KiB/16 KiB size caps (E_ITEM_TOO_LARGE), and E_SECRET scanning covering drop_reason, closing_note, context_append, and batch recovery reasons. Checks passed: ruff check, local focused pytest (198 + 11 passed), and CI (test 3.10, test 3.13, release-gate1). BenchBox impact: additive minor change with no schema bump; BenchBox will pick up the new tools, caps, and secret scanning on the next tractable wheel refresh.",
   "context": "Branch feat/session-state-fields kept on origin at f69234f.",
   "description": "Closed PR #47 added record_decision, blocked_reason, acceptance_met, an 8 KiB agent-text cap, a 16 KiB item cap and E_SECRET scanning. It was closed unmerged because the 1.0.0 release carries only the rename and the branch conflicts with batch v2 in nine files. Re-implement the design on tractable as a minor release, starting from branch feat/session-state-fields, with a renumbered ADR (0011 is taken). Cover drop_reason under the cap and secret scan (see drop-reason-text-cap-and-secret-scan).",
   "links": [
@@ -25,6 +26,15 @@
       "generation": "ea339a0e367c4c4989581874d88a508c",
       "op": "take",
       "op_id": "a1000001000040008000000000000002",
+      "session_id": "b780011d730848358f67cb85e1041054"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98",
+      "at": "2026-12-09T15:10:58Z",
+      "client": "antigravity-client",
+      "generation": "ea339a0e367c4c4989581874d88a508c",
+      "op": "finish",
+      "op_id": "a1000001000040008000000000000003",
       "session_id": "b780011d730848358f67cb85e1041054"
     }
   ]

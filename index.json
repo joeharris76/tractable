@@ -924,17 +924,12 @@
       "title": "Define sessions log shape and validation in the store"
     },
     "session-state-fields-on-tractable": {
-      "claim": {
-        "expires_at": "2026-12-10T14:51:59Z",
-        "generation": "ea339a0e367c4c4989581874d88a508c",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98"
-      },
+      "claim": null,
       "needs": [
         "tractable-p3-release-1-0-0"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Re-land structured decisions, blocked reasons and acceptance progress on tractable"
     },
     "skills-deployment-repair": {
