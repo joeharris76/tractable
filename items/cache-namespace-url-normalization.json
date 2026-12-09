@@ -3,6 +3,7 @@
     "namespace() normalizes remote URLs (stripping trailing slashes and .git) so equivalent URLs share one store.",
     "A migration path unifies existing cache namespaces without breaking offline reads."
   ],
+  "closing_note": "Merged in PR #89 (merge commit f8b8e9bb315854fd6b17fc9c2514b02163158398). Per owner decision, normalized both HTTPS/HTTP/SSH/git URLs and scp-like [user@]host:path spellings to one cache namespace key (ADR 0015), with offline fallback to pre-normalization namespaces, zero-copy adoption on first open, and alias cleanup in tractable cache prune. Checks passed: ruff check, local pytest (99 passed), and CI (test 3.10, test 3.13, release-gate1). BenchBox impact: once BenchBox refreshes to the next tractable release, its duplicate .git / non-.git cache namespaces unify automatically and `tractable cache prune` reclaims the superseded copy.",
   "context": "Identified in Claim 3 of initial cache review. BenchBox has namespaces e688dcd1868ed3f8 (.git) and 5cf74613c45f4c2a (no .git), duplicating ~235 MB of cache.",
   "description": "namespace(ref) hashes ref.remote + '\\0' + ref.branch. Remotes referring to the same repository with or without a trailing .git (e.g. https://github.com/BenchBox-dev/BenchBox vs .../BenchBox.git) hash to different namespaces (5cf74613c45f4c2a vs e688dcd1868ed3f8), duplicating cache storage. Normalizing URL spellings (stripping trailing slashes and .git suffix) with an automated migration path would unify them.",
   "sessions": [
@@ -21,6 +22,15 @@
       "generation": "45b44ea1ecee47e0ab9fcf02f15b5299",
       "op": "take",
       "op_id": "a1000001000040008000000000000006",
+      "session_id": "b780011d730848358f67cb85e1041054"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98",
+      "at": "2026-12-09T16:36:22Z",
+      "client": "antigravity-client",
+      "generation": "45b44ea1ecee47e0ab9fcf02f15b5299",
+      "op": "finish",
+      "op_id": "a1000001000040008000000000000007",
       "session_id": "b780011d730848358f67cb85e1041054"
     }
   ]
