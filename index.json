@@ -975,10 +975,15 @@
       "title": "Bound the state-branch snapshot cache with safe, capped eviction"
     },
     "store-ancestor-rewind-reconciliation": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T16:36:31Z",
+        "generation": "227625f96e3a4d10b53fbff317b43057",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Support reconciliation and recovery for intentional remote branch rewinds"
     },
     "store-inline-maintenance-latency-cliff": {
