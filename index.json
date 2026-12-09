@@ -232,17 +232,12 @@
       "title": "Let distribution-verify wait for PyPI to list a just-uploaded version"
     },
     "drop-reason-text-cap-and-secret-scan": {
-      "claim": {
-        "expires_at": "2026-12-10T15:11:07Z",
-        "generation": "2dc4b2566fe345db9306487bfaf0339b",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98"
-      },
+      "claim": null,
       "needs": [
         "session-state-fields-on-tractable"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Bring drop_reason under the agent-text cap and secret scan proposed in PR #47"
     },
     "finding-sync-robustness": {
