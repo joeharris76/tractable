@@ -180,6 +180,13 @@
       "status": "dropped",
       "title": "Additive bulk_transfer aborts on colliding deferrals.id because the references in event payloads are not remapped"
     },
+    "cache-adoption-alias-cleanup-and-validate-hint": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Fix spurious legacy-cache warning after namespace adoption and align local-path namespace lookup"
+    },
     "cache-namespace-url-normalization": {
       "claim": null,
       "needs": [],

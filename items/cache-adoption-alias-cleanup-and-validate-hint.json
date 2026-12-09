@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "After _adopt_legacy_store renames a pre-normalization store.git into the normalized namespace, a subsequent tractable validate does not falsely warn 'a legacy snapshot cache remains' when the old namespace holds only leftover lock/stamp metadata and no revs/ snapshot or live store.git.",
+    "cmd_validate, _offline_cached, and cached_revision resolve local relative remote paths consistently via _remote_location before computing the primary namespace directory (matching _store).",
+    "When a pre-normalization namespace still contains a superseded store.git or legacy revs/ directory, cmd_validate prints an accurate actionable hint naming tractable cache prune, and tractable cache prune removes both empty adopted alias directories and superseded alias stores once the normalized store has a tip.",
+    "Unit and CLI tests cover zero-copy adoption followed by validate (no spurious warning), leftover superseded alias store (accurate warning + prune cleanup), and relative local remote paths; ruff check and pytest pass."
+  ],
+  "context": "Found during post-PR #89 audit: git_backend._adopt_legacy_store renames cand/store.git to store/store.git but leaves cand/ (containing store.lock and maintenance.stamp) on disk. cli.cmd_validate then checks any((cache_dir / name).is_dir() for name in legacy_namespaces(ref)), so every validate prints 'note: a legacy snapshot cache remains; run tractable cache prune to reclaim it' even immediately after clean automatic adoption. Additionally, cmd_validate, _offline_cached, and cached_revision call _ns_dir(cache_dir, ref) without resolving relative local paths via _remote_location(ref).",
+  "description": "Problem:\nTwo subtle cache-namespace UX defects remain from PR #89:\n1. git_backend._adopt_legacy_store moves <legacy>/store.git into the normalized namespace via os.rename, leaving the <legacy>/ directory on disk with only store.lock/maintenance.stamp. Because cli.cmd_validate treats any existing legacy namespace directory as a remaining legacy snapshot cache, users see a false 'legacy snapshot cache remains' warning immediately after clean automatic adoption.\n2. cli.cmd_validate, git_backend._offline_cached, and git_backend.cached_revision pass raw ref to _ns_dir instead of resolving local relative paths via _remote_location(ref) the way _store does.\n\nScope:\nClean up or accurately classify adopted legacy alias directories (without breaking concurrent lock safety), align local-path namespace resolution across validate/offline-read helpers, and clarify cmd_validate's stderr note.\n\nDecision Gates:\n- Confirm deletion safety for adopted alias directories under concurrent flock: either safely remove an adopted legacy directory only when it contains no revs/ and no store.git while holding its exclusive lock (moving it to a trash dir first, matching prune_cache's lock-reopen protocol in Store._flock), OR keep directory removal strictly inside tractable cache prune and narrow cmd_validate's detection to directories that still hold revs/ or store.git. Prefer the safer option if concurrent lock semantics are simpler to prove.\n\nGuardrails:\n- Never unlink or rename a namespace directory without holding its exclusive lock (or moving via trash per Store._flock's inode-recheck contract), so concurrent processes waiting on store.lock never lose lock mutual exclusion.\n- Never delete a legacy revs/ snapshot directory during read or open; offline fallback snapshots remain removable only through explicit tractable cache prune once the normalized store has a tip (ADR 0011, ADR 0015).\n- Preserve all existing offline fallback behavior for pre-normalization caches.",
+  "links": [
+    "src/tractable/git_backend.py",
+    "src/tractable/cli.py",
+    "src/tractable/git_store.py",
+    "docs/adr/0015-cache-namespace-url-normalization.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:01:00Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4000840008000000000000008",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}
