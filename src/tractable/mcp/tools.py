@@ -5,7 +5,7 @@
 ``advance_batch_head`` / ``recover_batch_owner`` / ``show_batch`` /
 ``abort_batch`` / ``release`` / ``finish`` / ``renew`` /
 ``list_deferrals`` / ``defer`` / ``promote_deferral`` /
-``dismiss_deferral`` are backed by :mod:`tractable.service`, the same
+``dismiss_deferral`` / ``record_decision`` are backed by :mod:`tractable.service`, the same
 operations the human/CI CLI uses. Blocking Git work runs via
 ``asyncio.to_thread``; there is no shared mutable connection to guard.
 """
@@ -183,7 +183,7 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
     @server.tool(
         name="update_item",
         description=(
-            "Edit task fields or move between open and blocked. Text and list fields are replaced "
+            "Edit task fields or move between open and blocked (blocking needs a reason). Text and list fields are replaced "
             "wholesale; an empty value clears one, and not_before=\"\" or clear_not_before=true clears a hold. "
             "context_append "
             "adds a note to the end of the current context and keeps concurrent notes; not with context."
@@ -204,6 +204,8 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
         status: str | None = None,
         not_before: str | None = None,
         clear_not_before: bool = False,
+        reason: str | None = None,
+        acceptance_met: list[int] | None = None,
         operation_id: str = "",
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
@@ -238,6 +240,10 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
             kwargs["status"] = status
         if not_before is not None:
             kwargs["not_before"] = not_before
+        if reason is not None:
+            kwargs["reason"] = reason
+        if acceptance_met is not None:
+            kwargs["acceptance_met"] = acceptance_met
         return await asyncio.to_thread(svc.update_item, id, **kwargs)
 
     @server.tool(
@@ -250,6 +256,7 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
     @with_warnings
     async def take_tool(
         id: str,
+        override_blocked: bool = False,
         operation_id: str = "",
         ctx: Context = None,  # type: ignore[assignment]
     ) -> dict[str, Any]:
@@ -257,7 +264,7 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
         if not isinstance(worker, str):
             return worker
         svc = _service(target, worker, holder, ctx, operation_id)
-        return await asyncio.to_thread(svc.take, id)
+        return await asyncio.to_thread(svc.take, id, override_blocked)
 
     @server.tool(
         name="takeover",
@@ -631,3 +638,23 @@ def register_tools(server: FastMCP, target: ResolvedTarget, holder: PrincipalHol
             return worker
         svc = _service(target, worker, holder, ctx, operation_id)
         return await asyncio.to_thread(svc.dismiss_deferral, id, deferral_id, reason)
+
+    @server.tool(
+        name="record_decision",
+        description="Append an owner decision (with source) or an open question to a task.",
+    )
+    @with_warnings
+    async def record_decision_tool(
+        id: str,
+        text: str,
+        kind: str = "decision",
+        source: str | None = None,
+        answers: int | None = None,
+        operation_id: str = "",
+        ctx: Context = None,  # type: ignore[assignment]
+    ) -> dict[str, Any]:
+        worker = _need_principal(holder, ctx)
+        if not isinstance(worker, str):
+            return worker
+        svc = _service(target, worker, holder, ctx, operation_id)
+        return await asyncio.to_thread(svc.record_decision, id, text, kind, source, answers)
