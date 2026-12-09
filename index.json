@@ -1019,6 +1019,13 @@
       "status": "done",
       "title": "Bound the state-branch snapshot cache with safe, capped eviction"
     },
+    "state-detail-legacy-cleanup-and-terminal-archiving": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Design legacy detail-key retirement and terminal-item archiving out of hot index"
+    },
     "store-ancestor-rewind-reconciliation": {
       "claim": null,
       "needs": [],

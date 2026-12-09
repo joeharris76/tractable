@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A full research pass and design proposal quantify current hot-state overhead on a large tracker (e.g. BenchBox ~4,600 items): byte share of legacy keys in detail files, share of terminal (done/dropped) items in index.json and items/, and impact on Store.load, validate_snapshot, and per-commit delta size.",
+    "An accepted ADR (with explicit owner approval) specifies the storage layout, backward/forward compatibility contract under ADR 0013 (whether additive 1.x or schema cutover), lookup semantics for archived items, needs-graph validation against archived done items, and legacy-blob migration/export path.",
+    "If implementation is approved in scope: CLI/migration tooling, read/write behavior, lossless archival verification, and rollback procedure are implemented and covered by unit, migration, and compatibility tests with ruff check and pytest passing.",
+    "No live tracker data or historical legacy metadata is silently deleted: any legacy removal or terminal archiving preserves an auditable recovery/export path and passes quiescent-store checks before cutover."
+  ],
+  "context": "Explicitly deferred in docs/adr/0014-session-state-fields.md ('Out of scope'): 'Removing the legacy key from detail files and archiving terminal items out of the index are separate changes.' On large long-lived trackers like BenchBox (4,600+ items, mostly done/dropped), every mutation rewrites ~900 KB index.json and Store.load parses all ~4,600 detail files on every read/write.",
+  "description": "Problem:\nLong-lived trackers accumulate thousands of terminal (done/dropped) items in index.json and archival legacy blobs inside items/<id>.json. Because every read loads the full snapshot and every commit rewrites index.json and the items/ tree, hot-state size and per-operation latency grow linearly with total historical item count. ADR 0014 explicitly left removing the legacy key and archiving terminal items out of scope for separate design.\n\nScope:\nConduct a full research and architecture pass to design (1) retiring or externalizing the archival legacy key from active detail files and (2) archiving terminal items out of the hot index while preserving referential integrity (needs pointing at done items), auditability, and predictable compatibility.\n\nDecision Gates:\n- Hard-to-reverse storage and compatibility decision — MUST stop after research + ADR draft and obtain explicit owner approval before writing any implementation or migration code:\n  1. Compatibility boundary: stay within 1.x (additive, no schema bump) vs introduce an explicit schema cutover (with docs/operations/release-gates.md quiescent-client inventory) vs defer to 2.0.\n  2. Archival representation: separate archive/ tree on todo-state, separate archive branch/ref, or index split (active vs archived) and whether show_item / list_items(status='done') remain transparent or opt-in.\n  3. Dependency semantics: how needs references to archived done items remain valid without loading every archived detail file.\n  4. Legacy key disposition: keep in Git history only, export to a signed/hashed archive bundle before stripping, or retain selectively.\n\nGuardrails:\n- Never silently drop historical data or break operation-ID reconciliation / Git history auditability.\n- Any state-branch cutover or migration must enforce assert_quiescent (no live claims or active batches) and follow docs/operations/release-gates.md ('Before an irreversible schema cutover').\n- Preserve exact behavior for all open, active, and blocked items and active batch contracts.\n- Separate design/ADR approval from execution unless the owner explicitly authorizes both in the same turn.",
+  "links": [
+    "docs/adr/0014-session-state-fields.md",
+    "docs/adr/0013-rename-to-tractable.md",
+    "docs/measurements.md",
+    "src/tractable/store.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:01:36Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4001140008000000000000011",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}
