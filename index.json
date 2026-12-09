@@ -255,10 +255,15 @@
       "title": "Let finish record a closing note in the same commit as the status change"
     },
     "finish-records-closing-note-deferral-1": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T20:10:40Z",
+        "generation": "665f4d40790e4068b604644eec8944cd",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Teach the todo skill to pass closing_note to finish"
     },
     "fix-cli-parser-wrapper-constant": {
