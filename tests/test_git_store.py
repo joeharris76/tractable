@@ -681,24 +681,105 @@ def test_inherited_command_level_config_cannot_reenable_hooks(tmp_path: Path, mo
     assert out.ok, out.error
 
 
-def test_hard_slack_cap_ignores_the_cooldown(tmp_path: Path, monkeypatch) -> None:
+def test_hard_slack_cap_ignores_the_cooldown_without_blocking_inline(tmp_path: Path, monkeypatch) -> None:
     ref = _remote(tmp_path)
     git_backend.bootstrap(ref)
     cache = tmp_path / "cache"
     git_backend.read(ref, cache)
     store = git_backend._store(ref, cache)
     (store.ns / git_store.MAINTENANCE_STAMP_NAME).touch()
-    calls: list[int] = []
-    monkeypatch.setattr(git_store.Store, "maintain", lambda self: calls.append(1) or True)
+    inline_calls: list[tuple[bool, bool]] = []
+    spawned: list[bool] = []
+    monkeypatch.setattr(
+        git_store.Store,
+        "maintain",
+        lambda self, *, full=True, escalate=True: inline_calls.append((full, escalate)) or True,
+    )
+    monkeypatch.setattr(
+        git_store.Store,
+        "_spawn_maintain",
+        lambda self, *, full=False: spawned.append(full),
+    )
     monkeypatch.setenv(git_store.MAINTENANCE_ENV, "background")
     monkeypatch.setattr(git_store.Store, "slack", lambda self: 100)
     monkeypatch.setattr(git_store, "SLACK_CAP_BYTES", 10)
     monkeypatch.setattr(git_store, "HARD_SLACK_CAP_BYTES", 1000)
+    monkeypatch.setattr(git_store, "EMERGENCY_SLACK_CAP_BYTES", 5000)
     store.maybe_maintain()  # over the soft cap, inside the cooldown: nothing runs
-    assert calls == []
+    assert inline_calls == [] and spawned == []
     monkeypatch.setattr(git_store, "HARD_SLACK_CAP_BYTES", 50)
-    store.maybe_maintain()  # over the hard cap: runs inline despite the cooldown
-    assert calls == [1]
+    store.maybe_maintain()  # over the hard cap: bypasses cooldown, still detached geometric
+    assert inline_calls == [] and spawned == [False]
+    monkeypatch.setattr(git_store, "EMERGENCY_SLACK_CAP_BYTES", 80)
+    store.maybe_maintain()  # over emergency cap: fast geometric inline, then full background if still over
+    assert inline_calls == [(False, False)]
+    assert spawned == [False, True]
+
+
+def test_background_spawn_skips_when_maintenance_lock_is_held(tmp_path: Path, monkeypatch) -> None:
+    import fcntl
+
+    ref = _remote(tmp_path)
+    git_backend.bootstrap(ref)
+    cache = tmp_path / "cache"
+    git_backend.read(ref, cache)
+    store = git_backend._store(ref, cache)
+    popen_calls: list[list[str]] = []
+    monkeypatch.setattr(git_store.subprocess, "Popen", lambda cmd, **kw: popen_calls.append(cmd))
+    monkeypatch.setenv(git_store.MAINTENANCE_ENV, "background")
+    monkeypatch.setattr(git_store.Store, "slack", lambda self: 100)
+    monkeypatch.setattr(git_store, "SLACK_CAP_BYTES", 10)
+    monkeypatch.setattr(git_store, "HARD_SLACK_CAP_BYTES", 50)
+    monkeypatch.setattr(git_store, "EMERGENCY_SLACK_CAP_BYTES", 500)
+
+    fd = os.open(store.ns / git_store.MAINTENANCE_LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        store.maybe_maintain()
+        assert popen_calls == []
+    finally:
+        os.close(fd)
+    store.maybe_maintain()
+    assert len(popen_calls) == 1 and "maintain-geometric" in popen_calls[0]
+
+
+def test_geometric_maintenance_packs_loose_objects_and_escalates_only_when_needed(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    ref = _remote(tmp_path)
+    git_backend.bootstrap(ref)
+    cache = tmp_path / "cache"
+    for n in range(3):
+        git_backend.mutate(
+            ref, op="create", summary=f"g{n}", worker="w", cache_dir=cache,
+            apply=lambda s, n=n: (S.op_create(s, item_id=f"g{n}", title=f"Geo {n}"), {})[1],
+        )
+    store = git_backend._store(ref, cache)
+    commands: list[list[str]] = []
+    real_ok = git_store.Store._ok
+
+    def spy_ok(self, args, **kw):
+        commands.append(list(args))
+        return real_ok(self, args, **kw)
+
+    monkeypatch.setattr(git_store.Store, "_ok", spy_ok)
+    assert store.maintain(full=False, escalate=True) is True
+    assert any(cmd[:2] == ["repack", f"--geometric={git_store.GEOMETRIC_FACTOR}"] for cmd in commands)
+    assert not any(cmd[:2] == ["repack", "-A"] for cmd in commands)
+
+    # When slack still exceeds the cap after geometric roll-up, escalate=True runs full repack + prune.
+    commands.clear()
+    monkeypatch.setattr(git_store.Store, "slack", lambda self: git_store.SLACK_CAP_BYTES + 1)
+    assert store.maintain(full=False, escalate=True) is True
+    assert any(cmd[:2] == ["repack", f"--geometric={git_store.GEOMETRIC_FACTOR}"] for cmd in commands)
+    assert any(cmd[:2] == ["repack", "-A"] for cmd in commands)
+    assert any(cmd[0] == "prune" for cmd in commands)
+
+    # With escalate=False (emergency inline), never runs full repack -A synchronously.
+    commands.clear()
+    assert store.maintain(full=False, escalate=False) is True
+    assert any(cmd[:2] == ["repack", f"--geometric={git_store.GEOMETRIC_FACTOR}"] for cmd in commands)
+    assert not any(cmd[:2] == ["repack", "-A"] for cmd in commands)
 
 
 def test_failed_maintenance_is_recorded_and_cleared(tmp_path: Path, monkeypatch) -> None:
