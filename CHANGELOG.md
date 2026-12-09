@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
 ### Added
 
 - `tractable cache sync [--maintain]` authoritatively resyncs a state branch's
