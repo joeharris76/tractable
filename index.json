@@ -300,10 +300,15 @@
       "title": "Restore CLI parser after wrapper constant removal"
     },
     "fix-op-finish-batch-rollback-keyerror": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T21:39:31Z",
+        "generation": "ebf70fa3f9b04206bf2dc6acd513e0cf",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Fix KeyError in op_finish batch rollback when closing_note or validation fails"
     },
     "git-backend-checkout-timeout": {
