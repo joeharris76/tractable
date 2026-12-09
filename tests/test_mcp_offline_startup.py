@@ -30,7 +30,7 @@ def _setup(tmp_path: Path) -> tuple[TrackerService, ResolvedTarget, Path]:
 
 
 def _populate(svc: TrackerService) -> None:
-    assert svc.create_item("t1", "Task one", description="d" * (SECTION_BUDGET * 3))["ok"]
+    assert svc.create_item("t1", "Task one", description="d" * (SECTION_BUDGET + 500))["ok"]
     assert svc.defer_item("t1", "Later", "needs infra")["ok"]
     assert svc.list_items()["ok"]
 
