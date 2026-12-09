@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "scripts/release_gate1.py exercises the 1.4.0 MCP paths on a scratch remote: record_decision (question blocks ready and finish with E_OPEN_QUESTIONS; decision with source answers and unblocks), update_item(status='blocked') refused without reason and accepted with reason, take refused on blocked task without override_blocked and accepted with override_blocked=true clearing blocked_reason, acceptance_met and next_step in show_item, finish(closing_note=...) round-trip in show_item, E_ITEM_TOO_LARGE refusal leaving item unchanged, and E_SECRET refusal without echoing the credential text.",
+    "scripts/release_gate1.py exercises the 1.4.0 CLI/cache paths: authoritative ancestor rewind reconciliation on a scratch bare remote (automatic online read reconciliation and tractable cache sync --maintain) and URL-normalized cache namespace reuse/cleanup.",
+    "docs/operations/release-gates.md Gate 1 summary matches the checks actually run by scripts/release_gate1.py.",
+    "Running scripts/release_gate1.py against a freshly built wheel from main passes all checks (exit 0, 'Gate 1: N/N checks passed') in under 60 seconds with TRACTABLE_* unset and leaves no temporary files behind.",
+    "CI release-gate1 job and ruff check pass cleanly."
+  ],
+  "context": "docs/operations/release-gates.md requires Gate 1 to exercise every store, publication, MCP, and CLI path changed by a release. PRs #88-#91 added session-state fields, size/secret caps, URL-normalized namespaces, ancestor rewind reconciliation, cache sync, and tiered geometric compaction, none of which are currently covered in scripts/release_gate1.py.",
+  "description": "Problem:\nscripts/release_gate1.py does not exercise the new 1.4.0 capabilities landed in PRs #88-#91: session-state fields (record_decision, blocked_reason, override_blocked, acceptance_met/next_step), closing_note round-trip, E_ITEM_TOO_LARGE and E_SECRET refusals, ancestor rewind reconciliation and tractable cache sync, or URL-normalized cache namespaces. Under docs/operations/release-gates.md, passing Gate 1 without executing the paths a release changed is a release-blocking gap.\n\nScope:\nExtend scripts/release_gate1.py to verify each 1.4.0 MCP and CLI lifecycle path against its disposable scratch bare remote, and update the Gate 1 check inventory in docs/operations/release-gates.md.\n\nDecision Gates:\n- Keep Gate 1 strictly black-box against installed tractable and tractable-mcp binaries plus public MCP/CLI surfaces. If testing URL normalization against a local scratch bare remote requires a helper or URL form that cannot be exercised without network access (such as file:// normalization vs https://), choose a deterministic offline check (e.g. file:// URL trailing slash or unit-tested network forms) and confirm any boundary tradeoff rather than adding external network calls.\n\nGuardrails:\n- Zero external network calls and zero writes to any real state branch; every check must run inside the temporary directory with TRACTABLE_* and GIT_* scrubbed.\n- Test strings used for E_SECRET checks must be synthetic non-real patterns (never real credentials) and assertions must verify the matched text is absent from error responses.\n- Keep Gate 1 runtime bounded (target under 60 seconds) so CI release-gate1 remains fast and deterministic.\n- Do not weaken or remove any existing Gate 1 assertion.",
+  "links": [
+    "scripts/release_gate1.py",
+    "docs/operations/release-gates.md",
+    "docs/adr/0014-session-state-fields.md",
+    "docs/adr/0015-cache-namespace-url-normalization.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:00:53Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4000240008000000000000002",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}

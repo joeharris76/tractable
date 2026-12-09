@@ -852,6 +852,13 @@
       "status": "done",
       "title": "Check in a reusable harness for release gate 1"
     },
+    "release-gate1-1-4-0-path-coverage": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Extend release Gate 1 harness to cover 1.4.0 session-state, safety, sync, and cache paths"
+    },
     "release-provenance-hygiene": {
       "claim": null,
       "needs": [],
