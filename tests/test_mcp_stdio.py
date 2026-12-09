@@ -22,6 +22,7 @@ EXPECTED_TOOLS = {
     "list_items",
     "prepare",
     "promote_deferral",
+    "record_decision",
     "recover_batch_owner",
     "release",
     "renew",
