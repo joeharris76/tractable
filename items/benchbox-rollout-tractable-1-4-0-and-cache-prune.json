@@ -10,7 +10,7 @@
   "links": [
     "docs/operations/release-gates.md",
     "docs/adr/0015-cache-namespace-url-normalization.md",
-    "/Users/joe/Developer/BenchBox/AGENTS.md"
+    "https://github.com/BenchBox-dev/benchbox"
   ],
   "sessions": [
     {
@@ -19,6 +19,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "a1b2c3d4000540008000000000000005",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:03:39Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b1b2c3d4000540008000000000000005",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
