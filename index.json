@@ -982,10 +982,15 @@
       "title": "Support reconciliation and recovery for intentional remote branch rewinds"
     },
     "store-inline-maintenance-latency-cliff": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-10T20:05:19Z",
+        "generation": "d5ce75dd72c14c23b215e56713718b95",
+        "renewals": 0,
+        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Mitigate inline maintenance latency cliff during heavy write bursts"
     },
     "store-ratio-bound-tiny-edits": {
