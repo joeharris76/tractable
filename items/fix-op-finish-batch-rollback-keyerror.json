@@ -5,6 +5,7 @@
     "All snapshot rollback blocks in src/tractable/store.py (op_create, op_update, op_register_batch, op_prepare, op_finish, op_promote_deferral, op_dismiss_deferral, op_record_decision, op_drop) are audited and restore their exact container keys without raising secondary KeyError or AttributeError.",
     "Focused test suite (pytest tests/test_session_state.py tests/test_batch_v2.py) and ruff check pass cleanly."
   ],
+  "closing_note": "Merged PR #93 (https://github.com/joeharris76/tractable/pull/93, merge commit 9e1c7f5aa9564a2f9361e60bbdbca4352f33d174). Fixed op_finish batch rollback to index snapshot.index[\"batches\"][batch_id] instead of batch[\"batch_id\"], fixed op_prepare rollback to restore the pre-mutation index entry on validation failure, audited all rollback blocks in src/tractable/store.py, and added regression tests in tests/test_session_state.py. Checks: ruff check passed; pytest tests/test_session_state.py tests/test_batch_v2.py (159 passed); all 6 CI checks (test 3.10, test 3.13, release-gate1) passed. No BenchBox change required.",
   "context": "Found while auditing PR #88 (session-state fields) on main before cutting v1.4.0. Batch registry records created by op_register_batch do not contain a 'batch_id' key; the batch ID is the outer dict key in snapshot.index['batches'] and detail['batch']['batch_id'].",
   "description": "Problem:\nIn src/tractable/store.py, op_finish captures previous_batch before setting batch['lifecycle'] = 'completed' when the last member finishes. If _check_item_size or validate_snapshot then raises TodoError (for example, a closing_note pushes writable content past 8 KiB), the except block runs snapshot.index['batches'][batch['batch_id']] = previous_batch. Batch records do not carry a 'batch_id' key, so rollback crashes with KeyError: 'batch_id', masking the original TodoError and leaving batch['lifecycle'] mutated in memory.\n\nScope:\nFix op_finish rollback to index snapshot.index['batches'] with the saved batch_id, audit every other rollback block in src/tractable/store.py for similar container-key bugs, and add regression coverage.\n\nDecision Gates:\n- No schema, wire-format, or public API change is expected. If the rollback audit uncovers any defect whose fix would alter observable error codes or state transitions beyond restoring pre-mutation state, pause and confirm with the owner before changing behavior.\n\nGuardrails:\n- Preserve exact pre-mutation snapshot state on every TodoError rollback (item entry, detail dict, and batch registry record).\n- Never catch or swallow non-TodoError exceptions in store operations.\n- Do not change batch registry schema (do not add a redundant 'batch_id' field inside batch records).\n- Keep the fix minimal and merge before tagging tractable 1.4.0.",
   "links": [
@@ -28,6 +29,15 @@
       "generation": "ebf70fa3f9b04206bf2dc6acd513e0cf",
       "op": "take",
       "op_id": "c1b2c3d4000140008000000000000001",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:47:28Z",
+      "client": "antigravity-client",
+      "generation": "ebf70fa3f9b04206bf2dc6acd513e0cf",
+      "op": "finish",
+      "op_id": "c1b2c3d4000140008000000000000002",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
