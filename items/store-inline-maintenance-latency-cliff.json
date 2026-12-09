@@ -3,6 +3,7 @@
     "Mutations and reads do not block on synchronous full repack when slack crosses HARD_SLACK_CAP_BYTES.",
     "Heavy write bursts degrade gracefully via an incremental or tiered compaction strategy without unbounded latency spikes."
   ],
+  "closing_note": "Merged in PR #91 (merge commit f745da94d331e466d24a3b60102bcbced34c7d3f). Per owner decision, replaced the synchronous full repack -A cliff at 16 MiB with a tiered compaction ladder using git repack --geometric=2 -d -l -q: detached background geometric compaction above 8 MiB (with cooldown), detached geometric compaction bypassing cooldown above 16 MiB (skipping duplicate spawns when maintenance.lock is held), and fast inline geometric fallback only at the 64 MiB emergency ceiling. Full repack -A + prune runs on tractable cache prune, tractable cache sync --maintain, or background escalation when geometric compaction leaves slack above 8 MiB. Checks passed: ruff check, local pytest (7 maintenance + 3 lock-wait passed), and CI (test 3.10, test 3.13, release-gate1). BenchBox impact: eliminates full base-pack rewrite spikes on BenchBox's 5,100+ commit store once BenchBox refreshes to the next tractable release; no BenchBox edits required.",
   "context": "Identified in Muse review of 0.10.0/0.10.1 maintenance triggers. HARD_SLACK_CAP_BYTES (16 MiB) triggers synchronous inline maintain() under LOCK_EX.",
   "description": "When unpacked slack exceeds the 16 MiB HARD_SLACK_CAP_BYTES, maybe_maintain() executes maintain() synchronously inline rather than via detached background process. On large repositories (like BenchBox with 5,100+ commits), this causes a synchronous repack -A + prune run inside the caller's mutation or fetch (holding LOCK_EX for ~0.6-2s), introducing a latency spike for that specific request. A tiered or incremental compaction ladder would prevent this latency cliff.",
   "sessions": [
@@ -21,6 +22,15 @@
       "generation": "d5ce75dd72c14c23b215e56713718b95",
       "op": "take",
       "op_id": "a100000100004000800000000000000b",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T20:10:27Z",
+      "client": "antigravity-client",
+      "generation": "d5ce75dd72c14c23b215e56713718b95",
+      "op": "finish",
+      "op_id": "a100000100004000800000000000000c",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
