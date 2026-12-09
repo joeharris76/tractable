@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "In src/tractable/store.py op_finish, the rollback handler restores snapshot.index['batches'][batch_id] using the batch_id key from item batch metadata rather than batch['batch_id'].",
+    "A unit test finishing the final member of an active registered batch with a closing_note that exceeds MAX_WRITABLE_BYTES raises TodoError with code E_ITEM_TOO_LARGE (never KeyError) and leaves the item status, claim, closing_note, final_evidence, and batch lifecycle unchanged.",
+    "All snapshot rollback blocks in src/tractable/store.py (op_create, op_update, op_register_batch, op_prepare, op_finish, op_promote_deferral, op_dismiss_deferral, op_record_decision, op_drop) are audited and restore their exact container keys without raising secondary KeyError or AttributeError.",
+    "Focused test suite (pytest tests/test_session_state.py tests/test_batch_v2.py) and ruff check pass cleanly."
+  ],
+  "context": "Found while auditing PR #88 (session-state fields) on main before cutting v1.4.0. Batch registry records created by op_register_batch do not contain a 'batch_id' key; the batch ID is the outer dict key in snapshot.index['batches'] and detail['batch']['batch_id'].",
+  "description": "Problem:\nIn src/tractable/store.py, op_finish captures previous_batch before setting batch['lifecycle'] = 'completed' when the last member finishes. If _check_item_size or validate_snapshot then raises TodoError (for example, a closing_note pushes writable content past 8 KiB), the except block runs snapshot.index['batches'][batch['batch_id']] = previous_batch. Batch records do not carry a 'batch_id' key, so rollback crashes with KeyError: 'batch_id', masking the original TodoError and leaving batch['lifecycle'] mutated in memory.\n\nScope:\nFix op_finish rollback to index snapshot.index['batches'] with the saved batch_id, audit every other rollback block in src/tractable/store.py for similar container-key bugs, and add regression coverage.\n\nDecision Gates:\n- No schema, wire-format, or public API change is expected. If the rollback audit uncovers any defect whose fix would alter observable error codes or state transitions beyond restoring pre-mutation state, pause and confirm with the owner before changing behavior.\n\nGuardrails:\n- Preserve exact pre-mutation snapshot state on every TodoError rollback (item entry, detail dict, and batch registry record).\n- Never catch or swallow non-TodoError exceptions in store operations.\n- Do not change batch registry schema (do not add a redundant 'batch_id' field inside batch records).\n- Keep the fix minimal and merge before tagging tractable 1.4.0.",
+  "links": [
+    "src/tractable/store.py",
+    "tests/test_session_state.py",
+    "docs/adr/0014-session-state-fields.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:00:51Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4000140008000000000000001",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}

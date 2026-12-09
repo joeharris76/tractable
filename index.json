@@ -268,6 +268,13 @@
       "status": "done",
       "title": "Restore CLI parser after wrapper constant removal"
     },
+    "fix-op-finish-batch-rollback-keyerror": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix KeyError in op_finish batch rollback when closing_note or validation fails"
+    },
     "git-backend-checkout-timeout": {
       "claim": null,
       "needs": [],
