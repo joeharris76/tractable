@@ -121,10 +121,11 @@ inferred from `needs`, attached only after `register_batch`). An ordinary task
 closes with `take` + `finish`.
 
 `update_item` moves status only between `open` and `blocked`; closing goes
-through `finish`. Add progress notes with `context_append` so concurrent notes
-are not lost. Dropping a task is the owner's decision: report it, and once they
-decide, call `drop` with their decision and any successor as `reason` (no
-separate note).
+through `finish` with `closing_note` summarizing what closed the task (stored
+in the same commit in tractable 1.3.1+, replacing a separate `context_append`).
+Add in-progress notes with `context_append` so concurrent notes are not lost.
+Dropping a task is the owner's decision: report it, and once they decide, call
+`drop` with their decision and any successor as `reason` (no separate note).
 
 On a prepared member, `update_item` keeps the receipt only for a `context`
 edit (including `context_append`); any other field change (`description`,
@@ -163,7 +164,7 @@ the evidence it binds, invalidates affected prepared evidence transitively.
 | Inspect one item | `show_item` |
 | List or search items | `list_items` with `status`/`priority`/`text` |
 | Create or amend work | `create_item`, `update_item` |
-| Claim, extend, close, hand back, drop | `take`, `renew`, `finish`, `release`, `drop` (`drop` needs `reason`) |
+| Claim, extend, close, hand back, drop | `take`, `renew`, `finish` (pass `closing_note`), `release`, `drop` (`drop` needs `reason`) |
 | Take over a dead session's live claim | `takeover` |
 | Defer work, then resolve the deferral | `defer`, `list_deferrals`, `promote_deferral`, `dismiss_deferral` (`finish` refuses with `E_OPEN_DEFERRALS` until every open deferral on the task is promoted or dismissed) |
 | Read a batch | `show_batch`: heads, owner and `owner_epoch`, final PR, member status, receipts, log. It never serves the owner generation, so the leader keeps it in its ledger. Scripts and CI read the same data with `tractable batch show <batch_id>`. |

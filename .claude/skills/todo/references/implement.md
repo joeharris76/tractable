@@ -42,7 +42,10 @@ with).
 
 For a standalone item:
 
-1. Call `finish(id=..., generation=...)` once its delivery is complete.
+1. Call `finish(id=..., generation=..., closing_note=...)` once its delivery is
+   complete, recording the merged PR/commit and checks in `closing_note`
+   (tractable 1.3.1+ stores it in the same commit; skip a separate
+   `context_append`).
 2. If you must abandon work, call `release(id=..., generation=...)` so the task
    returns to the ready queue.
 
