@@ -1082,6 +1082,15 @@
       "status": "done",
       "title": "Update the todo skill for exact expect_store matching, clear_not_before and a server-version check"
     },
+    "todo-skill-session-state-and-1-4-0-rollout": {
+      "claim": null,
+      "needs": [
+        "release-tractable-1-4-0"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Update todo skill for 1.4.0 session-state and cache sync and roll out global and tractable mirrors"
+    },
     "tpchavoc-1v8-qualify-order-by-loss": {
       "claim": null,
       "needs": [],
