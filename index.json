@@ -1016,6 +1016,13 @@
       "status": "dropped",
       "title": "Bound cache growth ratio for tiny edits via state sharding or delta pruning"
     },
+    "store-write-cpu-dirty-serialization-and-validation": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Eliminate full-tracker re-serialization in write_tree and redundant validate_snapshot passes"
+    },
     "table-registries-must-be-hand-synced": {
       "claim": null,
       "needs": [],
