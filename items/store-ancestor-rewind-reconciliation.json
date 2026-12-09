@@ -3,6 +3,7 @@
     "An intentional remote branch rewind to an ancestor commit can be reconciled without manual cache intervention.",
     "A CLI or backend repair path exists to resync the local store tip with the remote branch when history is rewritten."
   ],
+  "closing_note": "Merged in PR #90 (merge commit 45fb09e7848ba3908934b0295f25c502377878f7). Per owner decision, added automatic race-free rewind reconciliation on online reads (re-verifying ls-remote inside LOCK_EX only when the observed remote tip is a strict ancestor of local refs/tractable/tip) plus explicit `tractable cache sync [--maintain]` (backed by git_backend.sync_tip, Store.using_exclusive, and Store.force_tip). Checks passed: ruff check, local pytest, and CI (test 3.10, test 3.13, release-gate1). BenchBox impact: additive CLI/cache behavior picked up on the next tractable wheel refresh; no BenchBox edits required.",
   "context": "Identified during object store tip CAS design and testing (test_read_follows_a_force_pushed_branch). An ancestor rewind looks identical to a slow racing process, so advance_tip keeps the newer commit.",
   "description": "Store.advance_tip() uses compare-and-swap and skips updates if the new tip is an ancestor of the current tip (self.is_ancestor(new, current)), to protect against slow concurrent readers writing stale older tips backwards. However, if an administrator or maintainer intentionally force-pushes an ancestor rewind to the remote branch, the local store tip remains on the newer orphaned commit permanently, serving it offline. An explicit force-sync or remote-divergence reconciliation command is needed if rewinds ever occur.",
   "sessions": [
@@ -32,6 +33,15 @@
       "op": "takeover",
       "op_id": "a1000001000040008000000000000009",
       "reason": "Previous MCP server instance terminated on host server restart; resuming active implementation.",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T20:05:05Z",
+      "client": "antigravity-client",
+      "generation": "4681e7ce99e74e06ad5424e5d960ffc2",
+      "op": "finish",
+      "op_id": "a100000100004000800000000000000a",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
