@@ -2994,6 +2994,7 @@ def op_prepare(
             code=E_BATCH_HEAD,
             recovery=["record leader commits with advance_batch_head, then prepare from the new head"],
         )
+    previous_entry = json.loads(json.dumps(entry))
     previous_detail = json.loads(json.dumps(detail))
     previous_batch_record = json.loads(json.dumps(batch_record))
     base_seq = min(base_seqs)
@@ -3044,6 +3045,7 @@ def op_prepare(
     try:
         validate_snapshot(snapshot.index, snapshot.details)
     except TodoError:
+        snapshot.index["items"][item_id] = previous_entry
         snapshot.details[item_id] = previous_detail
         snapshot.index["batches"][batch_id] = previous_batch_record
         raise
@@ -3101,9 +3103,10 @@ def op_finish(
             "record the owner's answer with record_decision answers=<id> before finish",
             code=E_OPEN_QUESTIONS,
         )
-    batch = snapshot.index.get("batches", {}).get((detail.get("batch") or {}).get("batch_id"))
+    batch_id = (detail.get("batch") or {}).get("batch_id")
+    batch = snapshot.index.get("batches", {}).get(batch_id) if isinstance(batch_id, str) else None
     if isinstance(batch, dict) and batch.get("lifecycle", "active") != "active":
-        raise TodoError(f"batch {(detail.get('batch') or {}).get('batch_id')!r} is no longer active", code=E_STATE)
+        raise TodoError(f"batch {batch_id!r} is no longer active", code=E_STATE)
     previous_detail = json.loads(json.dumps(detail))
     previous_entry = json.loads(json.dumps(entry))
     previous_batch = json.loads(json.dumps(batch)) if isinstance(batch, dict) else None
@@ -3137,8 +3140,8 @@ def op_finish(
     except TodoError:
         snapshot.details[item_id] = previous_detail
         snapshot.index["items"][item_id] = previous_entry
-        if previous_batch is not None:
-            snapshot.index["batches"][batch["batch_id"]] = previous_batch
+        if previous_batch is not None and isinstance(batch_id, str):
+            snapshot.index["batches"][batch_id] = previous_batch
         raise
     return {"id": item_id, "status": "done"}
 

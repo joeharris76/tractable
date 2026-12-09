@@ -340,6 +340,175 @@ def test_drop_reason_and_closing_note_honor_writable_cap_and_leave_item_unchange
     assert store.op_finish(snap, "alpha", "w1", gen)["status"] == "done"
 
 
+def test_finish_batch_member_oversized_closing_note_rolls_back_batch_lifecycle() -> None:
+    snap = store.Snapshot(index=store.empty_index(), details={})
+    owner_gen = "1" * 32
+    start_head = "a" * 40
+    member_head = "b" * 40
+    scope = {"m1": ["src/**"]}
+    scope_hash = store.scope_digest(scope)
+    store.op_register_batch(
+        snap,
+        batch_id="b1",
+        project_id="tractable",
+        repository="https://github.com/joeharris76/tractable.git",
+        owner="w1",
+        owner_generation=owner_gen,
+        integration_branch="batch/b1",
+        integration_worktree="/tmp/wt-b1",
+        start_head=start_head,
+        members=["m1"],
+        scope=scope,
+        scope_hash=scope_hash,
+        delivery_boundary="final-pr",
+        terminal_outcome="merged",
+        confirm_schema3_cutover=True,
+    )
+    store.op_create(
+        snap,
+        item_id="m1",
+        title="Member 1",
+        description="x" * 7800,
+        batch={"batch_id": "b1", "member_id": "m1", "implementation_dependencies": []},
+    )
+    take_prep = store.op_take(snap, "m1", "w1")
+    store.op_prepare(
+        snap,
+        "m1",
+        "w1",
+        take_prep["claim"]["generation"],
+        batch_id="b1",
+        member_id="m1",
+        source_worktree="/tmp/wt-m1",
+        source_revision=member_head,
+        source_base=start_head,
+        accepted_head=member_head,
+        integration_head=member_head,
+        scope_hash=scope_hash,
+        changed_files=["src/a.py"],
+        verification={
+            "status": "passed",
+            "revision": member_head,
+            "clean": True,
+            "suite": "unit",
+            "command": ["pytest", "-q"],
+            "review": {"outcome": "clear"},
+        },
+    )
+    store.op_bind_batch_pr(
+        snap,
+        "b1",
+        "w1",
+        owner_gen,
+        pr_repository="joeharris76/tractable",
+        number=99,
+        node_id="PR_node_99",
+        head=member_head,
+    )
+    take_fin = store.op_take(snap, "m1", "w1")
+    gen = take_fin["claim"]["generation"]
+    final_evidence = {
+        "status": "passed",
+        "batch_id": "b1",
+        "project_id": "tractable",
+        "repository": "https://github.com/joeharris76/tractable.git",
+        "tree_worktree": "/tmp/wt-b1",
+        "tree_revision": member_head,
+        "integration_branch": "batch/b1",
+        "integration_head": member_head,
+        "scope_hash": scope_hash,
+        "suite": "full",
+        "clean": True,
+        "member_heads": {"m1": member_head},
+        "member_ranges": {"m1": {"base": start_head, "head": member_head}},
+        "changed_files": ["src/a.py"],
+        "final_pr": {
+            "repository": "joeharris76/tractable",
+            "number": 99,
+            "node_id": "PR_node_99",
+            "head": member_head,
+        },
+    }
+    with pytest.raises(TodoError) as excinfo:
+        store.op_finish(snap, "m1", "w1", gen, final_evidence=final_evidence, closing_note="n" * 600)
+    assert _code(excinfo) == "E_ITEM_TOO_LARGE"
+    assert snap.index["items"]["m1"]["status"] == "active"
+    assert snap.index["items"]["m1"]["claim"]["generation"] == gen
+    assert "closing_note" not in snap.details["m1"]
+    assert "final_evidence" not in snap.details["m1"]
+    assert snap.index["batches"]["b1"]["lifecycle"] == "active"
+    assert store.op_finish(snap, "m1", "w1", gen, final_evidence=final_evidence)["status"] == "done"
+    assert snap.index["batches"]["b1"]["lifecycle"] == "completed"
+
+
+def test_prepare_validation_failure_rolls_back_entry_claim_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    snap = store.Snapshot(index=store.empty_index(), details={})
+    owner_gen = "1" * 32
+    start_head = "a" * 40
+    member_head = "b" * 40
+    scope = {"m1": ["src/**"]}
+    scope_hash = store.scope_digest(scope)
+    store.op_register_batch(
+        snap,
+        batch_id="b1",
+        project_id="tractable",
+        repository="https://github.com/joeharris76/tractable.git",
+        owner="w1",
+        owner_generation=owner_gen,
+        integration_branch="batch/b1",
+        integration_worktree="/tmp/wt-b1",
+        start_head=start_head,
+        members=["m1"],
+        scope=scope,
+        scope_hash=scope_hash,
+        delivery_boundary="final-pr",
+        terminal_outcome="merged",
+        confirm_schema3_cutover=True,
+    )
+    store.op_create(
+        snap,
+        item_id="m1",
+        title="Member 1",
+        batch={"batch_id": "b1", "member_id": "m1", "implementation_dependencies": []},
+    )
+    take_prep = store.op_take(snap, "m1", "w1")
+    gen = take_prep["claim"]["generation"]
+
+    def fail_validate(*_args, **_kwargs):
+        raise TodoError("forced validation failure", code="E_STATE")
+
+    monkeypatch.setattr(store, "validate_snapshot", fail_validate)
+    with pytest.raises(TodoError) as excinfo:
+        store.op_prepare(
+            snap,
+            "m1",
+            "w1",
+            gen,
+            batch_id="b1",
+            member_id="m1",
+            source_worktree="/tmp/wt-m1",
+            source_revision=member_head,
+            source_base=start_head,
+            accepted_head=member_head,
+            integration_head=member_head,
+            scope_hash=scope_hash,
+            changed_files=["src/a.py"],
+            verification={
+                "status": "passed",
+                "revision": member_head,
+                "clean": True,
+                "suite": "unit",
+                "command": ["pytest", "-q"],
+                "review": {"outcome": "clear"},
+            },
+        )
+    assert _code(excinfo) == "E_STATE"
+    assert snap.index["items"]["m1"]["status"] == "active"
+    assert snap.index["items"]["m1"]["claim"]["generation"] == gen
+    assert "prepared" not in snap.details["m1"]
+    assert snap.index["batches"]["b1"]["integration_head"] == start_head
+
+
 def test_session_history_never_counts_toward_the_file_cap() -> None:
     snap = _snap()
     store.op_update(snap, "alpha", description="x" * 4000)
