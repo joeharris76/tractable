@@ -246,7 +246,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Resolve ADR 0014 detail size-cap gap on op_defer and op_dismiss_deferral"
+      "title": "Resolve ADR 0014 detail size-cap gap on op_defer"
     },
     "distribution-verify-waits-for-index-listing": {
       "claim": null,
