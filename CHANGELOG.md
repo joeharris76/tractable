@@ -23,6 +23,13 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Local cache namespaces normalize network remote URLs and SSH/scp spellings
+  (stripping userinfo, default ports, trailing slashes, and trailing `.git`,
+  lowercasing the host, and unifying `https://`, `ssh://`, and `git@host:path`
+  forms for the same repository; see ADR 0015). Existing pre-normalization
+  caches are served offline until adopted automatically on first open, and
+  `tractable cache prune` removes superseded duplicate namespaces once the
+  normalized store has a tip.
 - Blocking a task needs a reason: `update_item status="blocked"` without
   `reason` is refused. Unblocking removes the reason.
 - `take` refuses a blocked task unless `override_blocked=true`, which takes it

@@ -38,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -316,10 +317,96 @@ def _find_op_commit(clone: Path, rev: str, op_id: str) -> str | None:
     return None
 
 
-def namespace(ref: StateRef) -> str:
-    """Cache namespace for one state branch: SHA-256 of remote + branch."""
-    digest = hashlib.sha256(f"{ref.remote}\0{ref.branch}".encode("utf-8")).hexdigest()
+_NETWORK_DEFAULT_PORTS = {"https": 443, "http": 80, "ssh": 22, "git": 9418}
+
+
+def _strip_dot_git(path: str) -> str:
+    cleaned = path.strip("/")
+    if cleaned.lower().endswith(".git") and len(cleaned) > 4:
+        cleaned = cleaned[:-4].rstrip("/")
+    return cleaned
+
+
+def normalize_remote(remote: str) -> str:
+    """Canonical key for cache-namespace hashing.
+
+    Network URLs (``https://``, ``http://``, ``ssh://``, ``git://``) and
+    scp-like remotes (``[user@]host:path``) referring to the same host and
+    repository path normalize to one key (``host[:nondefault-port]/path``)
+    with userinfo, default ports, trailing slashes, and trailing ``.git``
+    removed and the host lowercased. Local paths and ``file://`` URLs keep
+    their ``.git`` suffix so distinct local directories never collide.
+    """
+    raw = str(remote).strip()
+    if "://" in raw:
+        parts = urlsplit(raw)
+        scheme = parts.scheme.lower()
+        if scheme == "file":
+            path = parts.path.rstrip("/") or "/"
+            return f"file://{path}"
+        try:
+            port = parts.port
+        except ValueError:
+            return raw
+        host = (parts.hostname or "").lower()
+        path = _strip_dot_git(parts.path)
+        if not host or not path:
+            return raw
+        default_port = _NETWORK_DEFAULT_PORTS.get(scheme)
+        host_port = f"{host}:{port}" if port is not None and port != default_port else host
+        if scheme in _NETWORK_DEFAULT_PORTS:
+            return f"{host_port}/{path}"
+        return f"{scheme}://{host_port}/{path}"
+    if re.match(r"^[^/]+:.+", raw):
+        host_part, _, path_part = raw.partition(":")
+        if len(host_part) == 1 and host_part.isalpha():
+            return raw
+        host = host_part.rpartition("@")[2].lower()
+        path = _strip_dot_git(path_part)
+        if host and path:
+            return f"{host}/{path}"
+    return raw
+
+
+def _raw_namespace(remote: str, branch: str) -> str:
+    digest = hashlib.sha256(f"{remote}\0{branch}".encode("utf-8")).hexdigest()
     return digest[:16]
+
+
+def namespace(ref: StateRef) -> str:
+    """Cache namespace for one state branch: SHA-256 of normalized remote + branch."""
+    return _raw_namespace(normalize_remote(ref.remote), ref.branch)
+
+
+def legacy_namespaces(ref: StateRef) -> list[str]:
+    """Pre-normalization namespace names that may hold an existing cache for *ref*."""
+    resolved = _remote_location(ref)
+    current = _raw_namespace(normalize_remote(resolved), ref.branch)
+    candidates: list[str] = []
+
+    def add(remote_spelling: str) -> None:
+        name = _raw_namespace(remote_spelling, ref.branch)
+        if name != current and name not in candidates:
+            candidates.append(name)
+
+    add(ref.remote)
+    add(resolved)
+    norm = normalize_remote(resolved)
+    if "://" not in norm and not norm.startswith("/") and "/" in norm:
+        host_port, _, path = norm.partition("/")
+        for spelling in (
+            f"https://{norm}",
+            f"https://{norm}.git",
+            f"https://{norm}/",
+            f"https://{norm}.git/",
+            f"ssh://git@{norm}",
+            f"ssh://git@{norm}.git",
+        ):
+            add(spelling)
+        if ":" not in host_port:
+            add(f"git@{host_port}:{path}")
+            add(f"git@{host_port}:{path}.git")
+    return candidates
 
 
 def _ns_dir(cache_dir: str | Path, ref: StateRef) -> Path:
@@ -352,11 +439,11 @@ def _remote_location(ref: StateRef) -> str:
 
 
 def _store(ref: StateRef, cache_dir: str | Path | None) -> Store:
-    """The object store for *ref*, keyed by its resolved location.
+    """The object store for *ref*, keyed by its normalized resolved location.
 
     Hashing the resolved location keeps two different repositories that
-    share a relative spelling from sharing one store. For URL remotes it
-    equals :func:`namespace`, so the store sits beside any legacy cache.
+    share a relative spelling from sharing one store; network remotes are
+    normalized so equivalent URL and SSH spellings share one store.
     """
     resolved = StateRef(remote=_remote_location(ref), branch=ref.branch)
     root = Path(cache_dir) if cache_dir is not None else default_cache_dir()
@@ -364,8 +451,56 @@ def _store(ref: StateRef, cache_dir: str | Path | None) -> Store:
     return Store(_ns_dir(root, resolved), lambda *a, **k: _git(*a, **k), GIT_TIMEOUT_S)
 
 
-def _open_store(store: Store) -> None:
+def _adopt_legacy_store(store: Store, ref: StateRef) -> None:
+    """Move a pre-normalization store into *store*'s normalized namespace once.
+
+    Runs only when *store* does not exist yet, so steady-state calls pay no
+    extra filesystem checks. Locks the destination first and tries a
+    non-blocking exclusive lock on the best legacy candidate, so concurrent
+    migrations never deadlock and a busy legacy store is skipped safely.
+    """
+    if store.exists():
+        return
+    cache_dir = store.ns.parent
+    if not cache_dir.is_dir():
+        return
+    from . import git_store
+
+    candidates: list[tuple[int, float, Store]] = []
+    for name in legacy_namespaces(ref):
+        cand_dir = cache_dir / name
+        if not cand_dir.is_dir() or cand_dir.is_symlink():
+            continue
+        cand = Store(cand_dir, store._run, store.timeout)
+        if not cand.exists():
+            continue
+        has_tip = 1 if cand.tip() is not None else 0
+        candidates.append((has_tip, git_store._last_used(cand_dir), cand))
+    if not candidates:
+        return
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    lock_ex = git_store.fcntl.LOCK_EX if git_store.fcntl else 0
     try:
+        with store._flock(git_store.LOCK_NAME, lock_ex):
+            if store.exists():
+                return
+            for _, _, cand in candidates:
+                with cand._flock(git_store.LOCK_NAME, lock_ex, blocking=False) as got:
+                    if not got or not cand.exists():
+                        continue
+                    try:
+                        os.rename(cand.git_dir, store.git_dir)
+                    except OSError:
+                        continue
+                    return
+    except OSError:
+        return
+
+
+def _open_store(store: Store, ref: StateRef | None = None) -> None:
+    try:
+        if ref is not None:
+            _adopt_legacy_store(store, ref)
         store.open()
     except (OSError, StoreError, subprocess.TimeoutExpired) as exc:
         raise TodoError(f"cannot open the local state store {store.git_dir}: {exc}", code=E_STATE) from exc
@@ -604,7 +739,7 @@ def _mutate_stages(
     url = _remote_location(ref)
     try:
         with stages("open"):
-            _open_store(store)
+            _open_store(store, ref)
     except TodoError as exc:
         return MutationOutcome(ok=False, outcome="error", op_id=op_id, code=E_STATE, error=str(exc))
     try:
@@ -851,7 +986,7 @@ def _reconcile(store: Store, ref: StateRef, op_id: str) -> ReconcileResult:
 def _reconcile_best_effort(ref: StateRef, op_id: str, cache_dir: str | Path | None) -> ReconcileResult | None:
     """None only when the remote cannot be reached at all."""
     store = _store(ref, cache_dir)
-    _open_store(store)
+    _open_store(store, ref)
     try:
         return _reconcile_in(store, ref, op_id)
     finally:
@@ -876,27 +1011,34 @@ def _reconcile_in(store: Store, ref: StateRef, op_id: str) -> ReconcileResult | 
 def _offline_cached(store: Store, ref: StateRef, cache_dir: str | Path) -> ReadOutcome:
     # Offline reads serve ONLY this state branch's last accepted revision,
     # never another project's cache and never an inferred ordering.
-    try:
-        if store.exists():
-            with store.using():
-                rev = store.tip()
-                if rev is not None:
-                    return ReadOutcome(snapshot=store.load(rev)[0], rev=rev, stale=True)
-    except (StoreError, StoreBusy):
-        pass
+    cache_root = Path(cache_dir)
+    candidate_stores = [store] + [
+        Store(cache_root / name, store._run, store.timeout)
+        for name in legacy_namespaces(ref)
+    ]
+    for candidate in candidate_stores:
+        try:
+            if candidate.exists():
+                with candidate.using():
+                    rev = candidate.tip()
+                    if rev is not None:
+                        return ReadOutcome(snapshot=candidate.load(rev)[0], rev=rev, stale=True)
+        except (StoreError, StoreBusy):
+            pass
     # Caches written before the object store keep revs/<last> until
     # `tractable cache prune` removes them; serve that until the store has a
     # tip, re-reading the pointer once in case it moved mid-read.
-    legacy = _ns_dir(cache_dir, ref)
-    for attempt in (1, 2):
-        rev = _legacy_cached_rev(legacy)
-        if rev is None:
-            break
-        try:
-            return ReadOutcome(snapshot=load_snapshot(legacy / "revs" / rev), rev=rev, stale=True)
-        except TodoError:
-            if attempt == 2:
-                raise
+    legacy_dirs = [_ns_dir(cache_root, ref)] + [cache_root / name for name in legacy_namespaces(ref)]
+    for legacy in legacy_dirs:
+        for attempt in (1, 2):
+            rev = _legacy_cached_rev(legacy)
+            if rev is None:
+                break
+            try:
+                return ReadOutcome(snapshot=load_snapshot(legacy / "revs" / rev), rev=rev, stale=True)
+            except TodoError:
+                if attempt == 2:
+                    raise
     raise TodoError(
         f"remote {ref.display_remote!r} unreachable and no cached revision "
         "for this state branch is available",
@@ -915,16 +1057,26 @@ def cached_revision(ref: StateRef, cache_dir: str | Path) -> str | None:
     Reads only the cached tip pointers, never the snapshot, so the startup
     check stays cheap on large trackers.
     """
-    store = _store(ref, cache_dir)
-    try:
-        if store.exists():
-            with store.using():
-                rev = store.tip()
-            if rev is not None:
-                return rev
-    except (StoreError, StoreBusy):
-        pass
-    return _legacy_cached_rev(_ns_dir(cache_dir, ref))
+    cache_root = Path(cache_dir)
+    store = _store(ref, cache_root)
+    candidate_stores = [store] + [
+        Store(cache_root / name, store._run, store.timeout)
+        for name in legacy_namespaces(ref)
+    ]
+    for candidate in candidate_stores:
+        try:
+            if candidate.exists():
+                with candidate.using():
+                    rev = candidate.tip()
+                if rev is not None:
+                    return rev
+        except (StoreError, StoreBusy):
+            pass
+    for legacy in [_ns_dir(cache_root, ref)] + [cache_root / name for name in legacy_namespaces(ref)]:
+        rev = _legacy_cached_rev(legacy)
+        if rev is not None:
+            return rev
+    return None
 
 
 def read(ref: StateRef, cache_dir: str | Path) -> ReadOutcome:
@@ -950,7 +1102,7 @@ def read(ref: StateRef, cache_dir: str | Path) -> ReadOutcome:
         raise TodoError(
             f"state branch {ref.branch!r} is missing; run bootstrap", code=E_STATE
         )
-    _open_store(store)
+    _open_store(store, ref)
     for attempt in (1, 2):
         try:
             with store.using():
@@ -1012,7 +1164,7 @@ def read_rev(ref: StateRef, rev: str, *, cache_dir: str | Path | None = None) ->
     if not isinstance(rev, str) or not REVISION_RE.fullmatch(rev):
         raise RevisionNotFound(f"revision {rev!r} is not a full commit ID", code=E_STATE)
     store = _store(ref, cache_dir)
-    _open_store(store)
+    _open_store(store, ref)
     try:
         with _store_errors(), store.using():
             tip = _fetch_for_history(store, ref)
@@ -1116,7 +1268,7 @@ def _commit_trailers(work: Path, sha: str) -> dict[str, str]:
 def history(ref: StateRef, limit: int = 20, *, cache_dir: str | Path | None = None) -> list[dict[str, str]]:
     """Recovery aid: recent state-branch commits (ordinary Git history)."""
     store = _store(ref, cache_dir)
-    _open_store(store)
+    _open_store(store, ref)
     try:
         return _history_in(store, ref, limit)
     finally:

@@ -19,6 +19,7 @@ tracker items, and source comments, so records are moved rather than renumbered.
 | [0012](0012-batch-v2-integration-loop.md) | Batch v2 integration-branch loop (amends 0006 G2, 0007, 0008) |
 | [0013](0013-rename-to-tractable.md) | Rename to tractable and release as 1.0.0 (amends 0006 G10) |
 | [0014](0014-session-state-fields.md) | Session-state fields: blocked reasons, decisions, acceptance progress, size caps, credential refusal |
+| [0015](0015-cache-namespace-url-normalization.md) | Normalize remote URLs in cache namespace hashing (amends 0011) |
 
 0001 through 0003 previously lived in `_project/decisions/`. That directory held
 a superseded copy of 0003 alongside the current one in this directory; the

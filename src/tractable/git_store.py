@@ -829,8 +829,12 @@ def prune_cache(
             if _last_used(entry) < cutoff:
                 discard(entry)
                 continue
-            owner = Store(cache_dir / aliases[entry.name], run) if entry.name in aliases else store
-            has_tip = owner.tip() is not None
+            if entry.name in aliases:
+                owner = Store(cache_dir / aliases[entry.name], run)
+                if owner.tip() is not None:
+                    discard(entry)
+                    continue
+            has_tip = store.tip() is not None
             for child in sorted(entry.iterdir()):
                 staging = child.name.startswith((".trash-", ".init-"))
                 if staging:
