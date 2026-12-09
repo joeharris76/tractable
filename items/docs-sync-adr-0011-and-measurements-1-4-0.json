@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "ADR 0011's five outdated statements (maintenance locking mode, 16 MiB inline repack -A rule, ancestor rewind handling, cosmetic URL namespace splitting, and git 2.28 minimum version) are explicitly reconciled via an accepted amendment note or new ADR (0016) indexed in docs/adr/README.md, without erasing ADR 0011's historical decision text.",
+    "docs/measurements.md records current 1.4.0 MCP startup token counts (23 tools, o200k_base), the tiered --geometric=2 compaction thresholds (8 / 16 / 64 MiB), and measured write-burst latency and pack/slack behavior comparing geometric compaction against full repack -A on a realistic multi-thousand-commit fixture.",
+    "Every claim in docs/adr/0011-git-object-store-cache.md (with its amendments) and docs/measurements.md matches the shipped code in src/tractable/git_store.py, src/tractable/git_backend.py, and scripts/mcp_snapshots/tools.json.",
+    "scripts/measure_state.py runs cleanly without error if updated, and ruff check plus pytest tests/test_mcp_slim.py pass."
+  ],
+  "context": "Audited 2026-12-09: ADR 0011 still states 'Maintenance also holds the shared lock' (code holds LOCK_EX), 'inline above 16 MiB' (replaced by 8/16/64 MiB tiered geometric compaction in PR #91), 'rewind to an ancestor... is not followed' (amended in PR #90), separate namespaces for .git suffixes (amended by ADR 0015 in PR #89), and 'git 2.28' (raised to 2.31 in 1.3.1). docs/measurements.md still lists 0.7.0 10-tool token budgets (3,150 vs 6,974 for 23 tools) and lacks geometric-compaction latency measurements.",
+  "description": "Problem:\ndocs/adr/0011-git-object-store-cache.md and docs/measurements.md have drifted from shipped behavior across 1.3.1 and 1.4.0 changes (PRs #88-#91). Five statements in ADR 0011 now contradict src/tractable/git_store.py and src/tractable/git_backend.py, and docs/measurements.md still reports 0.7.0 token counts and pre-PR #91 inline maintenance behavior with no measured latency data for tiered geometric compaction.\n\nScope:\nReconcile ADR 0011 with shipped cache semantics (tiered --geometric=2 maintenance, LOCK_EX maintenance lock, ancestor rewind reconciliation, git 2.31 minimum, and ADR 0015 URL normalization), update docs/adr/README.md if a new ADR is added, and refresh docs/measurements.md with measured 1.4.0 token budgets and write-burst geometric compaction timings.\n\nDecision Gates:\n- Owner decision before writing ADR changes: choose whether to record tiered geometric compaction and ancestor rewind reconciliation in a new ADR 0016 (linked from an 'Amended by' header on ADR 0011) or as dated amendment notes on ADR 0011 alone.\n- Confirm whether scripts/measure_state.py should add a reusable write-burst compaction benchmark subcommand or whether measurements are collected via an existing/extended script run.\n\nGuardrails:\n- Preserve historical ADR immutability: keep ADR 0011's original dated decision text intact and mark superseded sections clearly rather than rewriting history.\n- Record only real measured numbers with fixture details (item count, commit count, machine/load, command used); never fabricate or extrapolate benchmark figures.\n- Do not change runtime code or cache thresholds in this documentation and measurement task.",
+  "links": [
+    "docs/adr/0011-git-object-store-cache.md",
+    "docs/adr/0015-cache-namespace-url-normalization.md",
+    "docs/adr/README.md",
+    "docs/measurements.md",
+    "scripts/measure_state.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-09T21:00:55Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1b2c3d4000640008000000000000006",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    }
+  ]
+}
