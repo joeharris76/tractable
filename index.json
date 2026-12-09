@@ -231,6 +231,13 @@
       "status": "done",
       "title": "Cutover + rollback rehearsal against post-findings production shape"
     },
+    "deferral-detail-size-cap-enforcement": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Resolve ADR 0014 detail size-cap gap on op_defer and op_dismiss_deferral"
+    },
     "distribution-verify-waits-for-index-listing": {
       "claim": null,
       "needs": [],
