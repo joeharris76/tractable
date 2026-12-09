@@ -221,13 +221,11 @@ def test_read_follows_a_force_pushed_branch(tmp_path: Path) -> None:
                        apply=lambda s: (S.op_create(s, item_id="a", title="A"), {})[1])
     cache = tmp_path / "cache"
     assert "a" in git_backend.read(ref, cache).snapshot.index["items"]
-    newer = git_backend._store(ref, cache).tip()
-    # A rewind looks exactly like a slow process reporting an older tip, so
-    # the stored tip keeps the newer commit; the read still serves the remote.
+    # An intentional ancestor rewind is verified under LOCK_EX and reconciled.
     subprocess.run(["git", "-C", ref.remote, "update-ref", "refs/heads/todo-state", base], check=True)
     ro = git_backend.read(ref, cache)
     assert ro.rev == base and "a" not in ro.snapshot.index["items"]
-    assert git_backend._store(ref, cache).tip() == newer
+    assert git_backend._store(ref, cache).tip() == base
     # A divergent rewrite is followed: the remote is authoritative.
     work = tmp_path / "rewrite"
     subprocess.run(["git", "init", "--quiet", "-b", "main", str(work)], check=True)
@@ -927,3 +925,101 @@ def test_cache_prune_removes_superseded_pre_normalization_namespaces(tmp_path: P
     capsys.readouterr()
     assert not dup_a.exists() and not dup_b.exists()
     assert norm_store.exists() and norm_store.tip() == tip
+
+
+def test_online_read_automatically_reconciles_intentional_ancestor_rewind(tmp_path: Path) -> None:
+    ref = _remote(tmp_path)
+    first = git_backend.bootstrap(ref)
+    second = git_backend.mutate(
+        ref, op="create", summary="a", worker="w",
+        apply=lambda s: (S.op_create(s, item_id="a", title="A"), {})[1],
+    )
+    assert second.ok and second.sha
+    cache = tmp_path / "cache"
+    assert git_backend.read(ref, cache).rev == second.sha
+    store = git_backend._store(ref, cache)
+    assert store.tip() == second.sha
+
+    # Administrator force-rewinds the remote branch back to the ancestor commit.
+    subprocess.run(["git", "-C", ref.remote, "update-ref", f"refs/heads/{ref.branch}", first], check=True)
+
+    # An online read follows the rewind and reconciles the local tip so offline reads match.
+    online = git_backend.read(ref, cache)
+    assert online.stale is False and online.rev == first
+    assert store.tip() == first
+
+    subprocess.run(["rm", "-rf", ref.remote], check=True)
+    offline = git_backend.read(ref, cache)
+    assert offline.stale is True and offline.rev == first
+    assert "a" not in offline.snapshot.index["items"]
+
+
+def test_slow_reader_race_cannot_rewind_local_tip(tmp_path: Path, monkeypatch) -> None:
+    ref = _remote(tmp_path)
+    first = git_backend.bootstrap(ref)
+    second = git_backend.mutate(
+        ref, op="create", summary="a", worker="w",
+        apply=lambda s: (S.op_create(s, item_id="a", title="A"), {})[1],
+    )
+    assert second.ok and second.sha
+    cache = tmp_path / "cache"
+    assert git_backend.read(ref, cache).rev == second.sha
+    store = git_backend._store(ref, cache)
+    assert store.tip() == second.sha
+
+    # Simulate a slow reader that saw `first` before a writer pushed `second`:
+    # the first ls-remote returns `first`, while the authoritative re-check
+    # inside LOCK_EX observes the real remote tip `second`.
+    real_ls = git_backend.ls_remote_tip
+    calls = {"n": 0}
+
+    def racing_ls(r, timeout=git_backend.GIT_TIMEOUT_S):
+        calls["n"] += 1
+        return first if calls["n"] == 1 else real_ls(r, timeout=timeout)
+
+    monkeypatch.setattr(git_backend, "ls_remote_tip", racing_ls)
+    ro = git_backend.read(ref, cache)
+    assert ro.rev == first and calls["n"] == 2
+    assert store.tip() == second.sha
+
+
+def test_cli_cache_sync_reconciles_ancestor_rewind_and_maintains(tmp_path: Path, capsys) -> None:
+    from tractable.cli import main
+
+    ref = _remote(tmp_path)
+    first = git_backend.bootstrap(ref)
+    second = git_backend.mutate(
+        ref, op="create", summary="a", worker="w",
+        apply=lambda s: (S.op_create(s, item_id="a", title="A"), {})[1],
+    )
+    assert second.ok and second.sha
+    cache = tmp_path / "cache"
+    assert git_backend.read(ref, cache).rev == second.sha
+    subprocess.run(["git", "-C", ref.remote, "update-ref", f"refs/heads/{ref.branch}", first], check=True)
+
+    rc = main([
+        "cache", "sync",
+        "--state-remote", ref.remote,
+        "--state-branch", ref.branch,
+        "--cache-dir", str(cache),
+        "--maintain",
+    ])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["previous_rev"] == second.sha
+    assert payload["rev"] == first
+    assert payload["changed"] is True
+    assert payload["rewound"] is True
+    assert payload["maintained"] is True
+    assert git_backend._store(ref, cache).tip() == first
+
+    # Repeat sync is a clean no-op.
+    rc2 = main([
+        "cache", "sync",
+        "--state-remote", ref.remote,
+        "--state-branch", ref.branch,
+        "--cache-dir", str(cache),
+    ])
+    assert rc2 == 0
+    payload2 = json.loads(capsys.readouterr().out)
+    assert payload2["changed"] is False and payload2["rewound"] is False and payload2["rev"] == first
