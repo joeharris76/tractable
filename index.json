@@ -884,15 +884,10 @@
       "title": "Check in a reusable harness for release gate 1"
     },
     "release-gate1-1-4-0-path-coverage": {
-      "claim": {
-        "expires_at": "2026-12-10T21:47:40Z",
-        "generation": "54ee043125f64f3397a2e91edf875a84",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Extend release Gate 1 harness to cover 1.4.0 session-state, safety, sync, and cache paths"
     },
     "release-provenance-hygiene": {
