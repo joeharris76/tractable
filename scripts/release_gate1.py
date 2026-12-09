@@ -11,6 +11,7 @@ a final ``Gate 1: N/N checks passed``; exits non-zero when any check fails.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -344,6 +345,102 @@ class Gate:
 
         await report.check("update_item clear_not_before makes a held item ready", clear_not_before)
 
+        async def blocked_reason_and_override() -> str:
+            await self.create("alpha", "gate-session", acceptance=["first step", "second step"])
+            no_reason = require_refused(
+                await call(alpha, "update_item", id="gate-session", status="blocked"),
+                "blocking without a reason",
+                "E_STATE",
+            )
+            require_ok(
+                await call(alpha, "update_item", id="gate-session", status="blocked", reason="waiting on gate check"),
+                "block gate-session with reason",
+            )
+            shown = require_ok(await call(alpha, "show_item", id="gate-session"), "show blocked gate-session")
+            expect(
+                shown.get("blocked_reason") == "waiting on gate check",
+                f"blocked_reason mismatch: {shown.get('blocked_reason')!r}",
+            )
+            blocked_take = require_refused(
+                await call(alpha, "take", id="gate-session"),
+                "take blocked task without override",
+                "E_STATE",
+            )
+            took = require_ok(
+                await call(alpha, "take", id="gate-session", override_blocked=True),
+                "take blocked task with override_blocked=true",
+            )
+            after = require_ok(await call(alpha, "show_item", id="gate-session"), "show overridden gate-session")
+            expect("blocked_reason" not in after, f"blocked_reason persisted after override: {after.get('blocked_reason')!r}")
+            require_ok(
+                await call(alpha, "release", id="gate-session", generation=took["claim"]["generation"]),
+                "release gate-session",
+            )
+            return f"no-reason {no_reason}, blocked take {blocked_take}, override cleared reason"
+
+        async def decisions_acceptance_and_closing_note() -> str:
+            require_ok(
+                await call(alpha, "record_decision", id="gate-session", kind="question", text="Ship with checks?"),
+                "record open question",
+            )
+            shown = require_ok(await call(alpha, "show_item", id="gate-session"), "show gate-session with question")
+            expect(shown.get("open_questions") == [1], f"open_questions={shown.get('open_questions')!r}")
+            expect(shown.get("ready") is False, "task with open question reported ready")
+            took = require_ok(await call(alpha, "take", id="gate-session"), "take gate-session")
+            gen = took["claim"]["generation"]
+            blocked_finish = require_refused(
+                await call(alpha, "finish", id="gate-session", generation=gen),
+                "finish with open question",
+                "E_OPEN_QUESTIONS",
+            )
+            require_ok(
+                await call(
+                    alpha, "record_decision", id="gate-session", kind="decision",
+                    text="Yes, ship with full checks", source="gate-1 owner", answers=1,
+                ),
+                "answer open question",
+            )
+            require_ok(
+                await call(alpha, "update_item", id="gate-session", acceptance_met=[0]),
+                "mark acceptance_met=[0]",
+            )
+            prog = require_ok(await call(alpha, "show_item", id="gate-session"), "show acceptance progress")
+            expect("open_questions" not in prog, f"question stayed open: {prog.get('open_questions')!r}")
+            expect(prog.get("acceptance_met") == [0], f"acceptance_met={prog.get('acceptance_met')!r}")
+            expect(prog.get("next_step") == "second step", f"next_step={prog.get('next_step')!r}")
+            note = "gate 1 session-state check passed"
+            require_ok(
+                await call(alpha, "finish", id="gate-session", generation=gen, closing_note=note),
+                "finish gate-session with closing_note",
+            )
+            self.done += 1
+            done_view = require_ok(await call(alpha, "show_item", id="gate-session"), "show finished gate-session")
+            expect(done_view.get("closing_note") == note, f"closing_note={done_view.get('closing_note')!r}")
+            return f"open question refused finish ({blocked_finish}), answer + acceptance_met + closing_note verified"
+
+        async def size_cap_and_secret_scan() -> str:
+            await self.create("alpha", "gate-guard")
+            too_large = require_refused(
+                await call(alpha, "update_item", id="gate-guard", description="x" * 9000),
+                "oversized description",
+                "E_ITEM_TOO_LARGE",
+            )
+            fake_token = "ghp_" + "g" * 36
+            secret_update = await call(alpha, "update_item", id="gate-guard", description=f"leak {fake_token}")
+            secret_code = require_refused(secret_update, "secret in description", "E_SECRET")
+            expect(fake_token not in str(secret_update.get("error", "")), "E_SECRET echoed the credential value")
+            secret_drop = await call(alpha, "drop", id="gate-guard", reason=f"obsolete {fake_token}")
+            drop_secret_code = require_refused(secret_drop, "secret in drop reason", "E_SECRET")
+            expect(fake_token not in str(secret_drop.get("error", "")), "E_SECRET on drop echoed the credential value")
+            unchanged = require_ok(await call(alpha, "show_item", id="gate-guard"), "show unchanged gate-guard")
+            expect(unchanged.get("status") == "open", f"status mutated to {unchanged.get('status')!r}")
+            expect(unchanged.get("description", "") == "", "description mutated after refusal")
+            return f"oversized {too_large}, secret update {secret_code}, secret drop {drop_secret_code} without echo"
+
+        await report.check("blocked reason required and take override_blocked clears it", blocked_reason_and_override)
+        await report.check("decisions, open questions, acceptance_met, and closing_note", decisions_acceptance_and_closing_note)
+        await report.check("size cap E_ITEM_TOO_LARGE and secret scan E_SECRET", size_cap_and_secret_scan)
+
         repo = self.root / "scratch-repo"
         members = ["gate-m1", "gate-m2"]
 
@@ -432,6 +529,104 @@ class Gate:
 
         await report.check("final validate counts", final_validate)
         await report.check("state commit authorship and subjects", authorship)
+
+        async def url_normalized_cache_and_prune() -> str:
+            norm_cache = self.root / "cache-norm"
+            url_plain = f"file://{self.remote}"
+            url_slash = f"file://{self.remote}/"
+            first = run(
+                [str(self.bin / "tractable"), "validate", "--state-remote", url_plain, "--cache-dir", str(norm_cache)],
+                self.env, self.root,
+            )
+            expect(first.returncode == 0, f"validate {url_plain} failed: {first.stderr}")
+            dirs_before = sorted(p.name for p in norm_cache.iterdir() if p.is_dir())
+            expect(len(dirs_before) == 1, f"expected 1 normalized namespace, found {dirs_before}")
+            second = run(
+                [str(self.bin / "tractable"), "validate", "--state-remote", url_slash, "--cache-dir", str(norm_cache)],
+                self.env, self.root,
+            )
+            expect(second.returncode == 0, f"validate {url_slash} failed: {second.stderr}")
+            dirs_after = sorted(p.name for p in norm_cache.iterdir() if p.is_dir())
+            expect(dirs_after == dirs_before, f"equivalent URL created extra namespace: {dirs_after}")
+            legacy_ns = hashlib.sha256(f"{url_slash}\0todo-state".encode("utf-8")).hexdigest()[:16]
+            expect(legacy_ns != dirs_before[0], "legacy namespace unexpectedly matched normalized namespace")
+            shutil.copytree(norm_cache / dirs_before[0] / "store.git", norm_cache / legacy_ns / "store.git")
+            pruned = run(
+                [str(self.bin / "tractable"), "cache", "prune", "--state-remote", url_slash, "--cache-dir", str(norm_cache)],
+                self.env, self.root,
+            )
+            expect(pruned.returncode == 0, f"cache prune failed: {pruned.stderr}")
+            expect(not (norm_cache / legacy_ns).exists(), f"superseded alias namespace {legacy_ns} was not pruned")
+            expect((norm_cache / dirs_before[0] / "store.git").is_dir(), "active normalized store was removed by prune")
+            return f"reused namespace {dirs_before[0]} and pruned alias {legacy_ns}"
+
+        async def ancestor_rewind_and_cache_sync() -> str:
+            rewind_remote = self.root / "rewind-site.git"
+            rewind_cache = self.root / "cache-rewind"
+            subprocess.run(
+                ["git", "clone", "--quiet", "--bare", str(self.remote), str(rewind_remote)],
+                env=self.env, check=True, timeout=60,
+            )
+            rev_head = run(["git", "-C", str(rewind_remote), "rev-parse", "todo-state"], self.env, self.root).stdout.strip()
+            rev_prev = run(["git", "-C", str(rewind_remote), "rev-parse", "todo-state~1"], self.env, self.root).stdout.strip()
+            rev_prev2 = run(["git", "-C", str(rewind_remote), "rev-parse", "todo-state~2"], self.env, self.root).stdout.strip()
+
+            def validate_rewind(*extra: str) -> dict[str, Any]:
+                out = run(
+                    [
+                        str(self.bin / "tractable"), "validate", *extra,
+                        "--state-remote", str(rewind_remote), "--cache-dir", str(rewind_cache),
+                    ],
+                    self.env, self.root,
+                )
+                expect(out.returncode == 0, f"validate {' '.join(extra)} failed: {out.stderr}")
+                return json.loads(out.stdout)
+
+            initial = validate_rewind()
+            expect(initial["rev"] == rev_head and initial["stale"] is False, f"initial validate mismatch: {initial}")
+            # Rewind remote to parent commit; online read must reconcile local TIP_REF.
+            subprocess.run(
+                ["git", "-C", str(rewind_remote), "update-ref", "refs/heads/todo-state", rev_prev],
+                env=self.env, check=True, timeout=60,
+            )
+            reconciled = validate_rewind()
+            expect(reconciled["rev"] == rev_prev and reconciled["stale"] is False, f"rewind read mismatch: {reconciled}")
+            away = self.root / "rewind-away.git"
+            rewind_remote.rename(away)
+            try:
+                offline_after = validate_rewind("--allow-stale")
+                expect(
+                    offline_after["rev"] == rev_prev and offline_after["stale"] is True,
+                    f"offline tip did not reconcile to {rev_prev[:12]}: {offline_after}",
+                )
+            finally:
+                away.rename(rewind_remote)
+            # Rewind once more and verify explicit `tractable cache sync --maintain`.
+            subprocess.run(
+                ["git", "-C", str(rewind_remote), "update-ref", "refs/heads/todo-state", rev_prev2],
+                env=self.env, check=True, timeout=60,
+            )
+            synced = run(
+                [
+                    str(self.bin / "tractable"), "cache", "sync", "--maintain",
+                    "--state-remote", str(rewind_remote), "--cache-dir", str(rewind_cache),
+                ],
+                self.env, self.root,
+            )
+            expect(synced.returncode == 0, f"cache sync failed: {synced.stderr}")
+            sync_data = json.loads(synced.stdout)
+            expect(
+                sync_data.get("previous_rev") == rev_prev
+                and sync_data.get("rev") == rev_prev2
+                and sync_data.get("changed") is True
+                and sync_data.get("rewound") is True
+                and sync_data.get("maintained") is True,
+                f"unexpected cache sync report: {sync_data}",
+            )
+            return f"auto-reconciled {rev_head[:8]}->{rev_prev[:8]}, cache sync {rev_prev[:8]}->{rev_prev2[:8]}"
+
+        await report.check("URL-normalized cache namespace reuse and alias prune", url_normalized_cache_and_prune)
+        await report.check("ancestor rewind reconciliation and tractable cache sync", ancestor_rewind_and_cache_sync)
 
     async def close(self) -> None:
         await self.stack.aclose()

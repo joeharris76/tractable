@@ -41,9 +41,14 @@ both `--version` outputs, bootstrap and validate, the server's name, version and
 `tractable_batch` capability, the bound store with `expect_store` mismatch and
 prefix-sibling refusals, create, take, renew, `E_MULTIPLE_CLAIMS` on a second
 ordinary take, a second worker refused a live claim, concurrent writers, finish,
-drop, `list_items`, `register_batch` with the per-batch claim slot,
-`clear_not_before`, an offline stale read and `E_OFFLINE` write, final validate
-counts, and state-commit authorship. Record its command line and final line as
+drop, `list_items`, `clear_not_before`, blocked reasons and `override_blocked`,
+`record_decision` (`E_OPEN_QUESTIONS`, question/answer resolution),
+`acceptance_met`/`next_step`, `closing_note`, `E_ITEM_TOO_LARGE` and `E_SECRET`
+refusals without echoing credentials, `register_batch` with the per-batch claim
+slot, an offline stale read and `E_OFFLINE` write, final validate counts,
+state-commit authorship, URL-normalized cache namespace reuse and alias pruning,
+and ancestor rewind reconciliation plus `tractable cache sync --maintain`.
+Record its command line and final line as
 the gate's evidence. A gate that passes without touching the publication path
 the release changed is the v0.4.2 failure mode; `--help` output is not evidence.
 
