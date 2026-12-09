@@ -5,6 +5,7 @@
   ],
   "context": "Discovered during adversarial reviews (Codex, Agy, Muse) of the 0.10.0 object-store cache. Fixed per-commit Git overhead (~0.5 to 1 KiB) dominates tiny edits.",
   "description": "When task edits touch small state (e.g. title-only changes touching ~140 bytes of JSON), Git's fixed structural commit record (~0.5 to 1 KiB: commit object + commit trailers + 2 tree deltas + index.json delta + pack index entry) dominates, resulting in 3.6x to 6.4x the bytes touched. While realistic edits (~3.5 KB) meet the bound at 0.21x-0.72x, achieving <=2x universally on tiny edits requires architectural evolution: e.g. sharding index.json into subtrees (schema 4), grouping commits, or intermediate history pruning.",
+  "drop_reason": "User decided to drop (keeping ADR 0011's 2x + 1 KiB/commit bound). Tiny title-only edits (~140 B) cannot fit <=2x (280 B) in append-only Git commits because Git's fixed per-commit record (commit object, Todo-* trailers, tree deltas, and pack index entry) costs ~510-900 B even after full repacking. Sharding index.json would require a breaking schema-5 (2.0.0) cutover under ADR 0013 and still would not fit 280 B; pruning intermediate history would break Todo-Op-Id reconciliation. Realistic edits already measure 0.21x-0.72x.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e1bf6917f088d16b5d3e2d6e",
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "7dfd8cd3928e408abe7fb472388c0b6c",
       "session_id": "914e0ebae53049d49a7cb89a52d463c6"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:005f744fe1fcb5811d281a98",
+      "at": "2026-12-09T14:51:57Z",
+      "client": "antigravity-client",
+      "op": "drop",
+      "op_id": "a1000001000040008000000000000001",
+      "session_id": "b780011d730848358f67cb85e1041054"
     }
   ]
 }

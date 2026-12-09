@@ -992,7 +992,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Bound cache growth ratio for tiny edits via state sharding or delta pruning"
     },
     "table-registries-must-be-hand-synced": {
