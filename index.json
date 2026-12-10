@@ -202,6 +202,13 @@
       "status": "open",
       "title": "Fix spurious legacy-cache warning after namespace adoption and align local-path namespace lookup"
     },
+    "cache-namespace-metadata-and-orphan-prune": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Add cache namespace provenance inspection and opt-in orphan cache pruning"
+    },
     "cache-namespace-url-normalization": {
       "claim": null,
       "needs": [],
