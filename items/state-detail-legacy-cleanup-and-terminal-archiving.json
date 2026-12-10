@@ -5,7 +5,7 @@
     "Implementation work approved by the ADR is filed as separate follow-up tracker item(s) with explicit verification rubrics and dependencies, or the owner records an explicit decision to defer/decline implementation.",
     "No runtime code or live tracker state is mutated during this design task; ruff check and docs checks pass on the merged ADR PR."
   ],
-  "context": "Explicitly deferred in docs/adr/0014-session-state-fields.md ('Out of scope'): 'Removing the legacy key from detail files and archiving terminal items out of the index are separate changes.' On large long-lived trackers like BenchBox (4,600+ items, mostly done/dropped), every mutation rewrites ~900 KB index.json and Store.load parses all ~4,600 detail files on every read/write.",
+  "context": "Explicitly deferred in docs/adr/0014-session-state-fields.md ('Out of scope'): 'Removing the legacy key from detail files and archiving terminal items out of the index are separate changes.' On large long-lived trackers like BenchBox (4,600+ items, mostly done/dropped), every mutation rewrites ~900 KB index.json and Store.load parses all ~4,600 detail files on every read/write.\n\n2026-12-10 update: BenchBox todo-state reached 5,428 items (4,306 done + 494 dropped = 4,800 terminal, 88.4% of index), further strengthening the hot-index archiving motivation.",
   "description": "Problem:\nLong-lived trackers accumulate thousands of terminal (done/dropped) items in index.json and archival legacy blobs inside items/<id>.json. Because every read loads the full snapshot and every commit rewrites index.json and the items/ tree, hot-state size and per-operation latency grow linearly with total historical item count. ADR 0014 explicitly left removing the legacy key and archiving terminal items out of scope for separate design.\n\nScope:\nConduct a full research and architecture pass to design (1) retiring or externalizing the archival legacy key from active detail files and (2) archiving terminal items out of the hot index while preserving referential integrity (needs pointing at done items), auditability, and predictable compatibility.\n\nDecision Gates:\n- Hard-to-reverse storage and compatibility decision — MUST stop after research + ADR draft and obtain explicit owner approval before writing any implementation or migration code:\n  1. Compatibility boundary: stay within 1.x (additive, no schema bump) vs introduce an explicit schema cutover (with docs/operations/release-gates.md quiescent-client inventory) vs defer to 2.0.\n  2. Archival representation: separate archive/ tree on todo-state, separate archive branch/ref, or index split (active vs archived) and whether show_item / list_items(status='done') remain transparent or opt-in.\n  3. Dependency semantics: how needs references to archived done items remain valid without loading every archived detail file.\n  4. Legacy key disposition: keep in Git history only, export to a signed/hashed archive bundle before stripping, or retain selectively.\n\nGuardrails:\n- Never silently drop historical data or break operation-ID reconciliation / Git history auditability.\n- Any state-branch cutover or migration must enforce assert_quiescent (no live claims or active batches) and follow docs/operations/release-gates.md ('Before an irreversible schema cutover').\n- Preserve exact behavior for all open, active, and blocked items and active batch contracts.\n- Separate design/ADR approval from execution unless the owner explicitly authorizes both in the same turn.",
   "links": [
     "docs/adr/0014-session-state-fields.md",
@@ -28,6 +28,14 @@
       "client": "antigravity-client",
       "op": "update",
       "op_id": "b1b2c3d4001140008000000000000011",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-10T20:56:56Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "d1e2f304000540008000000000000005",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
