@@ -5,7 +5,7 @@
     "Redundant full-snapshot validate_snapshot passes during a single mutation are eliminated without skipping any invariant check (item schema, index/detail correspondence, cycle detection, claim rules, batch integrity, and rollback safety).",
     "All existing tests (pytest) and ruff check pass cleanly, and docs/measurements.md is updated with the before/after write-path timings."
   ],
-  "context": "docs/measurements.md ('Write latency under host load') measured ~1.3s of Python CPU per write on BenchBox's 4,605-item tracker before git subprocesses: ~0.45s in Store.write_tree re-serializing all ~4,600 detail files and ~0.7s across four full validate_snapshot passes per write (assemble_snapshot, op_*, record_session, and post-apply in _mutate_once). Under shared host load (>100 load average), this stretches routine writes to 8-20s and risks 30s client timeouts.",
+  "context": "docs/measurements.md ('Write latency under host load') measured ~1.3s of Python CPU per write on BenchBox's 4,605-item tracker before git subprocesses: ~0.45s in Store.write_tree re-serializing all ~4,600 detail files and ~0.7s across four full validate_snapshot passes per write (assemble_snapshot, op_*, record_session, and post-apply in _mutate_once). Under shared host load (>100 load average), this stretches routine writes to 8-20s and risks 30s client timeouts.\n\n2026-12-10 update (L2 review): BenchBox tracker is now at 5,428 items (4,800 terminal). Also PR #93 (9e1c7f5a) fixed op_finish and op_prepare rollback in src/tractable/store.py — any dirty-item set or serialized-bytes cache introduced on Snapshot must stay strictly consistent across rollback/error paths (op_finish, op_prepare, op_update_item, op_record_decision, restore_rev) and be covered by a rollback tree-parity test.",
   "description": "Problem:\nEvery single mutation performs O(N) Python work across the entire tracker even when one item changes:\n1. Store.write_tree in src/tractable/git_store.py calls serialize_state on every item in snapshot.details just to compare bytes against files.\n2. A single write invokes full validate_snapshot 3-4 times (load, op_*, record_session, and post-apply in git_backend._mutate_once), re-checking thousands of untouched items each time.\nOn a 4,600+ item tracker this consumes ~1.15s of local Python CPU per write and pushes wall times to 8-20s under host load.\n\nScope:\nReduce per-write Python CPU by avoiding re-serialization of untouched detail files in Store.write_tree and removing redundant full-snapshot validation passes on unchanged items while preserving identical validation semantics and Git tree output.\n\nDecision Gates:\n- Before implementing, run a baseline benchmark on a 4,600+ item local fixture and choose the dirty-tracking design:\n  (a) Explicit dirty-item set on Snapshot (mutators mark changed item IDs; write_tree serializes only dirty IDs + index.json, with a fallback to full scan when dirty tracking is bypassed or restore_rev replaces snapshot.details); or\n  (b) Structural identity/checksum tracking comparing object identity or cached serialized bytes per detail dict.\n- Confirm with the owner if any public Snapshot API signature or helper in src/tractable/store.py changes.\n\nGuardrails:\n- Byte-for-byte tree parity: write_tree must produce the exact same Git tree OID as full re-serialization, including canonical JSON formatting, mode 100644 normalization, and removed detail cleanup.\n- Fail-closed validation: never allow an invalid snapshot (corrupted index, orphaned/missing detail, dependency cycle, duplicate batch member, or malformed detail field) to be committed or survive rollback.\n- Direct callers that mutate snapshot.details without going through op_* (such as restore_rev or external Python callers) must still produce correct trees and full validation—never silently drop an edit.\n- Measure before and after on the stated fixture; do not land if the change regresses read/write latency or memory.",
   "links": [
     "src/tractable/git_store.py",
@@ -20,6 +20,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "a1b2c3d4000740008000000000000007",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-10T20:56:54Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "d1e2f304000440008000000000000004",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
