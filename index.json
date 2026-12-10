@@ -1093,17 +1093,12 @@
       "title": "Update the todo skill for exact expect_store matching, clear_not_before and a server-version check"
     },
     "todo-skill-session-state-and-1-4-0-rollout": {
-      "claim": {
-        "expires_at": "2026-12-11T13:36:03Z",
-        "generation": "33e0651f22eb40c595d67eec24c36d40",
-        "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
-      },
+      "claim": null,
       "needs": [
         "release-tractable-1-4-0"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Update todo skill for 1.4.0 session-state and cache sync and roll out global and tractable mirrors"
     },
     "tpchavoc-1v8-qualify-order-by-loss": {
