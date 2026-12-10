@@ -992,6 +992,13 @@
       "status": "done",
       "title": "Re-land structured decisions, blocked reasons and acceptance progress on tractable"
     },
+    "skill-sync-skills-ablation-blocked-reason-1-4-0": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Update skill-sync-skills ablation blocked fixture for tractable 1.4.0 blocked_reason contract"
+    },
     "skills-deployment-repair": {
       "claim": null,
       "needs": [],
