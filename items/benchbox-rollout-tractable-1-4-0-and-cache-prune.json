@@ -5,7 +5,7 @@
     "Smoke verification from the upgraded BenchBox worktree confirms tractable-mcp reports serverInfo.version == 1.4.0, tractable_batch v2, 23 tools (including record_decision), bound to BenchBox-dev/BenchBox, and tractable validate passes against BenchBox todo-state with stale == false.",
     "On the host cache, tractable cache prune --dry-run followed by tractable cache prune (configured for BenchBox) reclaims the superseded duplicate .git/non-.git BenchBox cache namespace (ADR 0015) without harming the active normalized store, and a follow-up tractable validate succeeds cleanly."
   ],
-  "context": "ADR 0015 unified HTTPS/SSH and .git/non-.git cache namespaces so BenchBox's duplicate ~235 MiB cache namespaces collapse into one store. Once tractable 1.4.0 is published and the updated todo skill is merged in skill-sync-skills, BenchBox needs its vendored wheel bumped from 1.3.3 to 1.4.0, its skill mirror synced, and one-time tractable cache prune run to reclaim the superseded alias cache.",
+  "context": "ADR 0015 unified HTTPS/SSH and .git/non-.git cache namespaces so BenchBox's duplicate ~235 MiB cache namespaces collapse into one store. Once tractable 1.4.0 is published and the updated todo skill is merged in skill-sync-skills, BenchBox needs its vendored wheel bumped from 1.3.3 to 1.4.0, its skill mirror synced, and one-time tractable cache prune run to reclaim the superseded alias cache.\n\n2026-12-10 progress: Opened BenchBox PR #4965 (head 7e5d517ae7, local review verdict SHIP, make pr-preflight passed on macOS+Linux, 1,682 focused tests passed, read-only smoke verification passed with tractable 1.4.0 / 23 tools / stale=false). make pr-arm WAIT=25 is monitoring CI and review-verdict. Dry-run cache prune identified e688dcd1868ed3f8 (59 MiB) as the superseded BenchBox alias (currently still actively touched by pre-upgrade 1.3.3 BenchBox sessions); will run live cache prune after PR #4965 merges.",
   "description": "Problem:\nBenchBox still vendors tractable 1.3.3 and carries the pre-1.4.0 todo skill mirror, and the local cache still holds duplicate pre-normalization BenchBox cache namespaces (~235 MiB each for .git vs non-.git remote spellings).\n\nScope:\nUpgrade BenchBox's vendored tractable runtime to 1.4.0, regenerate BenchBox's skill mirrors at the 1.4.0 todo skill catalog commit, run live MCP/CLI smoke checks against BenchBox's state branch, and execute tractable cache prune to reclaim superseded duplicate cache namespaces.\n\nDecision Gates:\n- Confirm SHA-256 of tractable-1.4.0-py3-none-any.whl against the v1.4.0 GitHub release SHA256SUMS before vendoring; refuse any mismatched or locally rebuilt unverified wheel.\n- Run tractable cache prune --dry-run first and verify the active normalized store already holds a valid tip before running real prune.\n- Check whether any live BenchBox agent sessions or batch workflows are active before restarting BenchBox MCP servers (no active batches should be disrupted mid-closeout).\n\nGuardrails:\n- Follow BenchBox AGENTS.md strictly: treat /Users/joe/Developer/BenchBox primary clone as read-only and perform all edits in a linked worktree under ~/Developer/worktrees/BenchBox.wt-<slug>.\n- Never hand-edit BenchBox's generated skill mirrors; regenerate only via BenchBox's skill-sync command.\n- Do not modify BenchBox's authoritative todo-state items as part of smoke verification (use read-only tractable validate / initialize / tools-list checks).\n- Never bypass BenchBox CI checks or merge rules.",
   "links": [
     "docs/operations/release-gates.md",
@@ -36,6 +36,14 @@
       "generation": "752414738a154ef396803467c076dbd5",
       "op": "take",
       "op_id": "c1b2c3d4000540008000000000000001",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-10T20:56:59Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "d1e2f304000640008000000000000006",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
