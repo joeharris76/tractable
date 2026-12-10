@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "Owner decision is recorded on updating the ablation test fixture (confirming no active preregistered run is affected) and on whether joeharris76/skill-sync-skills CI should install tractable to catch future contract breaks.",
-    "Every update_item(..., status='blocked') call across joeharris76/skill-sync-skills/tests/ supplies a non-empty reason (verified by grep across tests/).",
+    "Owner decision is recorded on updating the ablation test fixture (confirming no active preregistered run is affected), whether to support tractable 1.3.x via schema/version detection or require tractable >= 1.4.0, and whether joeharris76/skill-sync-skills CI should install tractable.",
+    "Every update_item(..., status='blocked') call across joeharris76/skill-sync-skills/tests/ supplies a non-empty reason on tractable >= 1.4.0 (verified by grep across tests/), without breaking the chosen compatibility floor.",
     "python3 -m unittest tests/test_ablation_scenarios3_td.py passes with 0 errors and 0 failures locally against global tractable >= 1.4.0, and the full skill-sync-skills test suite passes.",
     "The fix PR in joeharris76/skill-sync-skills passes all hosted CI checks and merges cleanly."
   ],
-  "context": "Observed 2026-12-10 after releasing tractable 1.4.0 and upgrading the host global tool: running skill-sync-skills's full unittest suite hit 3 errors in tests/test_ablation_scenarios3_td.py (test_blocked_replaced_context_and_drop_fail, line 425) across stories v1-v3 because box.tracker(('update_item', {'id': s['w'], 'status': 'blocked'})) omits the reason parameter now required by tractable 1.4.0 (ADR 0014 section 2). Hosted CI in skill-sync-skills missed this because tractable is not installed on the Ubuntu CI runner.",
-  "description": "Problem:\nUnder tractable 1.4.0 (ADR 0014 section 2), update_item(status=\"blocked\") requires a non-empty reason. In joeharris76/skill-sync-skills, tests/test_ablation_scenarios3_td.py (test_blocked_replaced_context_and_drop_fail) still calls update_item with status=\"blocked\" and no reason, causing 3 errors across stories v1-v3 whenever the local test suite runs against tractable >= 1.4.0.\n\nScope:\nUpdate tests/test_ablation_scenarios3_td.py (and any other ablation/eval fixtures in joeharris76/skill-sync-skills that set status=\"blocked\") to pass a non-empty reason, and decide whether skill-sync-skills CI should exercise tractable-backed tests instead of skipping them.\n\nDecision Gates:\n- Confirm with the owner before editing that no active preregistered ablation study treats tests/test_ablation_scenarios3_td.py as frozen.\n- Decide whether joeharris76/skill-sync-skills CI should install a pinned tractable version (or test extra) so future Tractable MCP/CLI contract changes fail fast in hosted CI.\n\nGuardrails:\n- Never weaken tractable 1.4.0's mandatory blocked_reason validation to accommodate an outdated test fixture.\n- Keep fixture edits minimal and behavior-preserving: retain the exact wait_as_hold assertions (blocked with or without not_before must fail; reopened with valid not_before must pass).\n- Do not modify preregistered scenario prompts, scoring rubrics, or unrelated ablation files unless explicitly authorized.",
+  "context": "Observed 2026-12-10 after releasing tractable 1.4.0 and upgrading the host global tool: running skill-sync-skills's full unittest suite hit 3 errors in tests/test_ablation_scenarios3_td.py (test_blocked_replaced_context_and_drop_fail) across stories v1-v3 because box.tracker(('update_item', {'id': s['w'], 'status': 'blocked'})) omits the reason parameter now required by tractable 1.4.0 (ADR 0014 section 2). Hosted CI in skill-sync-skills missed this because tractable is not installed on the Ubuntu CI runner. Note: tractable 1.3.x rejects an unknown reason parameter on update_item, so compatibility with 1.3.x vs requiring >= 1.4.0 must be decided explicitly.",
+  "description": "Problem:\nUnder tractable 1.4.0 (ADR 0014 section 2), update_item(status=\"blocked\") requires a non-empty reason. In joeharris76/skill-sync-skills, tests/test_ablation_scenarios3_td.py (test_blocked_replaced_context_and_drop_fail) still calls update_item with status=\"blocked\" and no reason, causing 3 errors across stories v1-v3 whenever the local test suite runs against tractable >= 1.4.0.\n\nScope:\nUpdate tests/test_ablation_scenarios3_td.py (and any other ablation/eval fixtures in joeharris76/skill-sync-skills that set status=\"blocked\") to pass a non-empty reason on tractable >= 1.4.0, and decide whether skill-sync-skills CI should exercise tractable-backed tests instead of skipping them.\n\nDecision Gates:\n- Confirm with the owner before editing that no active preregistered ablation study treats tests/test_ablation_scenarios3_td.py as frozen.\n- Decide compatibility policy: require tractable >= 1.4.0 for the ablation suite OR detect whether update_item accepts reason (via tools/list schema or tractable version) so tractable 1.3.x hosts do not fail with an unknown-parameter error.\n- Decide whether joeharris76/skill-sync-skills CI should install a pinned tractable version (or test extra) so future Tractable MCP/CLI contract changes fail fast in hosted CI.\n\nGuardrails:\n- Never weaken tractable 1.4.0's mandatory blocked_reason validation to accommodate an outdated test fixture.\n- Keep fixture edits minimal and behavior-preserving: retain the exact wait_as_hold assertions (blocked with or without not_before must fail; reopened with valid not_before must pass).\n- Do not modify preregistered scenario prompts, scoring rubrics, or unrelated ablation files unless explicitly authorized.",
   "links": [
     "docs/adr/0014-session-state-fields.md",
     "https://github.com/joeharris76/skill-sync-skills"
@@ -18,6 +18,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "d1e2f304000140008000000000000001",
+      "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "at": "2026-12-10T20:57:24Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "d1e2f304000740008000000000000007",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
     }
   ]
