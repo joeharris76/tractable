@@ -56,6 +56,15 @@
       "op_id": "c031da860557db17a5746e117268300d",
       "reason": "The holding Antigravity session stopped on a provider usage limit at 2026-12-11T14:02Z; its agent process (pid 83079) has exited and the owner asked for this work to be taken over.",
       "session_id": "7684f587c5294cd99e87a8e6330c5593"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c1b824874a19fea1766c3bb7",
+      "at": "2026-12-11T14:04:50Z",
+      "client": "omp-coding-agent",
+      "generation": "0aa6909144d94c4c82e67920c3a7c629",
+      "op": "take",
+      "op_id": "874636b7853d8b3a6c1d495c3b52babb",
+      "session_id": "7684f587c5294cd99e87a8e6330c5593"
     }
   ]
 }
