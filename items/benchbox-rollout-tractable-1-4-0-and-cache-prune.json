@@ -45,6 +45,17 @@
       "op": "update",
       "op_id": "d1e2f304000640008000000000000006",
       "session_id": "ac59a3290e2f4352986a4064eb7aff26"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c1b824874a19fea1766c3bb7",
+      "at": "2026-12-11T14:04:30Z",
+      "client": "omp-coding-agent",
+      "displaced": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f",
+      "generation": "a69b37f387bf4ed4b3e7c3882842e118",
+      "op": "takeover",
+      "op_id": "c031da860557db17a5746e117268300d",
+      "reason": "The holding Antigravity session stopped on a provider usage limit at 2026-12-11T14:02Z; its agent process (pid 83079) has exited and the owner asked for this work to be taken over.",
+      "session_id": "7684f587c5294cd99e87a8e6330c5593"
     }
   ]
 }

@@ -168,10 +168,10 @@
     },
     "benchbox-rollout-tractable-1-4-0-and-cache-prune": {
       "claim": {
-        "expires_at": "2026-12-11T20:05:50Z",
-        "generation": "752414738a154ef396803467c076dbd5",
+        "expires_at": "2026-12-12T14:04:30Z",
+        "generation": "a69b37f387bf4ed4b3e7c3882842e118",
         "renewals": 0,
-        "worker": "mcp:antigravity-client:joe@joe-mac-mini.local:8a867075f54de2c0bfda572f"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c1b824874a19fea1766c3bb7"
       },
       "needs": [
         "release-tractable-1-4-0",
