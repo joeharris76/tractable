@@ -177,10 +177,15 @@
       "title": "Roll out tractable 1.4.0 wheel, 1.4.0 todo skill mirror, and cache prune in BenchBox"
     },
     "benchbox-rollout-tractable-1-4-0-and-cache-prune-deferral-1": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T14:46:22Z",
+        "generation": "a8ada9584af84d5b91bbe0aae867455d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:cf1389ff08b9952dd1559592"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Prune superseded BenchBox cache namespaces after agents restart on tractable 1.4.0"
     },
     "bound-config-discovery": {

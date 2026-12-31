@@ -8,6 +8,15 @@
       "op": "promote",
       "op_id": "622412477402ffcde21956a7a1fefd28",
       "session_id": "7684f587c5294cd99e87a8e6330c5593"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:cf1389ff08b9952dd1559592",
+      "at": "2026-12-31T14:46:22Z",
+      "client": "omp-coding-agent",
+      "generation": "a8ada9584af84d5b91bbe0aae867455d",
+      "op": "take",
+      "op_id": "6a7dd64b859508339a012496bbb752d3",
+      "session_id": "70652be5326847eb815c16e184b05399"
     }
   ]
 }
